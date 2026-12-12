@@ -203,12 +203,13 @@ antes de pasar el request:
 | Ruta | Va a | El servicio recibe |
 |---|---|---|
 | `/` (todo lo que no es `/api`) | UI | igual |
+| `/api/snippets/{id}/run` (WebSocket, US 10) | snippets | sin `/api`, con `Upgrade` y timeouts de 10 min |
 | `/api/snippets/**`, `/api/languages` | snippets | sin `/api`: `/snippets/**`, `/languages` |
 | `/api/rules/**`, `/api/format` | printscript | sin `/api`: `/rules/**`, `/format` |
 | `/api/permissions/**` | permissions | sin `/api/permissions`: `/users`, `/shares` |
 | cualquier otro `/api/**` | nginx | `404` en `application/problem+json` |
 
-`/validate` y `/tests/run` de printscript no tienen ruta: los llama snippets adentro del Swarm (ver
+`/validate`, `/tests/run` y el WebSocket `/run` de printscript no tienen ruta: los llama snippets adentro del Swarm (ver
 el [contrato](docs/contrato-servicio-de-lenguaje.md)). Tampoco el asset-service ni los `/actuator`,
 que no tienen autenticación. Con un segundo lenguaje, `/api/rules/**` y `/api/format` pasan a
 `/api/languages/<lenguaje>/**` (ver
