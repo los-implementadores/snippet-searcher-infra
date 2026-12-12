@@ -1,0 +1,87 @@
+#cloud-config
+# Runs once, on the VM's first boot. Progress: `cloud-init status --wait`; output:
+# /var/log/cloud-init-output.log. Ubuntu cloud images already apply security updates on their own
+# (unattended-upgrades).
+
+package_update: true
+package_upgrade: true
+
+users:
+  - default
+%{ if deploy_ssh_public_key != "" ~}
+  # The CI deploy job logs in as this user to update services (docker context over SSH). Being in
+  # the docker group is as powerful as root: its private key goes only into a GitHub secret.
+  - name: deploy
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - "${deploy_ssh_public_key}"
+%{ endif ~}
+
+write_files:
+  # Keys only, never root. Read before the image's own 50-cloudimg-settings.conf, so it wins.
+  - path: /etc/ssh/sshd_config.d/10-snippet-searcher.conf
+    content: |
+      PermitRootLogin no
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+
+  # Container logs rotate instead of filling the disk. Swarm services inherit this driver. New
+  # Relic gets the services' logs from its Java agent, so these are only for `docker service logs`.
+  - path: /etc/docker/daemon.json
+    content: |
+      {
+        "log-driver": "json-file",
+        "log-opts": {
+          "max-size": "10m",
+          "max-file": "5"
+        }
+      }
+
+  - path: /usr/local/sbin/snippet-searcher-provision
+    permissions: "0755"
+    content: |
+      #!/usr/bin/env bash
+      # Prepares the node: swap, Docker and a single-node Swarm. Safe to run again.
+      set -euo pipefail
+
+      # Swap: a margin for the JVMs and databases on a small VM, not a substitute for memory.
+      if [ ! -f /swapfile ]; then
+        fallocate -l ${swap_size_gb}G /swapfile
+        chmod 600 /swapfile
+        mkswap /swapfile
+        swapon /swapfile
+        echo '/swapfile none swap sw 0 0' >> /etc/fstab
+      fi
+
+      # Docker Engine from Docker's apt repository: https://docs.docker.com/engine/install/ubuntu/
+      if ! command -v docker > /dev/null; then
+        install -m 0755 -d /etc/apt/keyrings
+        curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+        chmod a+r /etc/apt/keyrings/docker.asc
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+          > /etc/apt/sources.list.d/docker.list
+        apt-get update
+        DEBIAN_FRONTEND=noninteractive apt-get install -y \
+          docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+      fi
+      systemctl enable --now docker
+
+      usermod -aG docker ${admin_username}
+      if id deploy > /dev/null 2>&1; then
+        usermod -aG docker deploy
+      fi
+
+      # This VM is the manager. To add a worker in the same subnet, run
+      # `docker swarm join-token worker` here and the command it prints on the worker.
+      if [ "$(docker info --format '{{.Swarm.LocalNodeState}}')" != "active" ]; then
+        docker swarm init --advertise-addr ${private_ip}
+      fi
+      docker node update --label-add environment=${environment} "$(docker info --format '{{.Swarm.NodeID}}')"
+
+      # Ubuntu 24.04 starts sshd on the first connection: if it isn't running yet, it will read the
+      # new config when it starts.
+      systemctl try-reload-or-restart ssh.service
+
+runcmd:
+  - [/usr/local/sbin/snippet-searcher-provision]
