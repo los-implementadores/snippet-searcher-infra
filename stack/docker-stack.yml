@@ -1,0 +1,326 @@
+# Snippet Searcher on Docker Swarm: one stack per environment, each on its own VM (see ../terraform).
+# Deploy it with ./deploy.sh <env>, not with a bare `docker stack deploy`: the script loads the
+# environment's settings and names the configs (see README).
+#
+# Only nginx is reachable from outside (80 and 443). Everything else talks over the stack's
+# internal network, by service name.
+version: "3.9"
+
+x-java-env: &java-env
+  # Without a memory limit a JVM takes a quarter of the VM's memory; with one, this share of it.
+  JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
+  NEW_RELIC_AGENT_ENABLED: "true"
+
+x-spring-env: &spring-env
+  <<: *java-env
+  AUTH_ISSUER_URI: ${AUTH_ISSUER_URI:?run through deploy.sh}
+  AUTH_AUDIENCE: ${AUTH_AUDIENCE:?run through deploy.sh}
+  REDIS_HOST: redis
+  ASSET_SERVICE_URL: http://asset-service:8080
+  CORS_ALLOWED_ORIGINS: https://${DOMAIN:?run through deploy.sh}
+  # The secrets-env entrypoint turns each secret into a variable named after its target
+  # (DB_PASSWORD, NEW_RELIC_LICENSE_KEY), so the values never appear in the service definition.
+
+# A service that answers requests: a new task starts and turns healthy before the old one stops,
+# and a deploy that doesn't turn healthy rolls back on its own.
+x-app-deploy: &app-deploy
+  replicas: 1
+  restart_policy:
+    condition: any
+    delay: 5s
+  update_config:
+    order: start-first
+    failure_action: rollback
+    monitor: 30s
+  rollback_config:
+    order: start-first
+  resources:
+    limits:
+      memory: 768M
+
+# A service that owns a volume: never two tasks on the same data, and always on the manager,
+# where its volume is (volumes are local to each node).
+x-data-deploy: &data-deploy
+  replicas: 1
+  restart_policy:
+    condition: any
+    delay: 5s
+  update_config:
+    order: stop-first
+  placement:
+    constraints:
+      - node.role == manager
+
+x-spring-healthcheck: &spring-healthcheck
+  test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
+  interval: 15s
+  timeout: 5s
+  retries: 5
+  # Startup with Flyway and the New Relic agent on a small VM
+  start_period: 120s
+
+x-postgres-healthcheck: &postgres-healthcheck
+  interval: 10s
+  timeout: 5s
+  retries: 5
+
+services:
+  # --- Entry point ------------------------------------------------------------------------------
+
+  nginx:
+    image: nginx:1.30-alpine
+    entrypoint: ["/bin/sh", "/usr/local/bin/snippet-searcher-nginx"]
+    environment:
+      DOMAIN: ${DOMAIN:?run through deploy.sh}
+    ports:
+      - "80:80"
+      - "443:443"
+    configs:
+      - source: nginx_entrypoint
+        target: /usr/local/bin/snippet-searcher-nginx
+      - source: nginx_http
+        target: /etc/nginx/snippet-searcher/http.conf.template
+      - source: nginx_https
+        target: /etc/nginx/snippet-searcher/https.conf.template
+    volumes:
+      - letsencrypt:/etc/letsencrypt:ro
+      - certbot-www:/var/www/certbot:ro
+    deploy:
+      <<: *app-deploy
+      resources:
+        limits:
+          memory: 128M
+      # Shares the certificate volumes with certbot, on the same node.
+      placement:
+        constraints:
+          - node.role == manager
+
+  # Gets the certificate the first time and renews it every 12 h. nginx notices and reloads.
+  certbot:
+    image: certbot/certbot:v5.11.0
+    entrypoint: ["/bin/sh", "/usr/local/bin/snippet-searcher-certbot"]
+    environment:
+      DOMAIN: ${DOMAIN:?run through deploy.sh}
+      CERTBOT_EMAIL: ${CERTBOT_EMAIL:?run through deploy.sh}
+      CERTBOT_STAGING: ${CERTBOT_STAGING:-}
+    configs:
+      - source: certbot_entrypoint
+        target: /usr/local/bin/snippet-searcher-certbot
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    deploy:
+      <<: *data-deploy
+      resources:
+        limits:
+          memory: 128M
+
+  ui:
+    image: ghcr.io/los-implementadores/snippet-searcher-ui:${IMAGE_TAG:?run through deploy.sh}
+    deploy:
+      <<: *app-deploy
+      resources:
+        limits:
+          memory: 64M
+
+  # --- Services ---------------------------------------------------------------------------------
+
+  snippets:
+    image: ghcr.io/los-implementadores/snippet-searcher-snippets-service:${IMAGE_TAG:?run through deploy.sh}
+    entrypoint: ["/bin/sh", "/usr/local/bin/secrets-env"]
+    command: ["java", "-javaagent:/app/newrelic/newrelic.jar", "-jar", "/app/app.jar"]
+    environment:
+      <<: *spring-env
+      NEW_RELIC_APP_NAME: snippets-${ENVIRONMENT:?run through deploy.sh}
+      DB_URL: jdbc:postgresql://snippets-db:5432/snippets
+      DB_USER: snippets
+      PRINTSCRIPT_SERVICE_URL: http://printscript:8080
+    configs:
+      - source: secrets_env
+        target: /usr/local/bin/secrets-env
+    secrets:
+      - source: snippets_db_password
+        target: DB_PASSWORD
+      - source: newrelic_license_key
+        target: NEW_RELIC_LICENSE_KEY
+    healthcheck:
+      <<: *spring-healthcheck
+      # snippets doesn't enable the liveness and readiness probes yet
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+    deploy:
+      # One replica until its outbox stops publishing duplicates with several
+      # (snippets-service#15).
+      <<: *app-deploy
+
+  printscript:
+    image: ghcr.io/los-implementadores/snippet-searcher-printscript-service:${IMAGE_TAG:?run through deploy.sh}
+    entrypoint: ["/bin/sh", "/usr/local/bin/secrets-env"]
+    command: ["java", "-javaagent:/app/newrelic/newrelic.jar", "-jar", "/app/app.jar"]
+    environment:
+      <<: *spring-env
+      NEW_RELIC_APP_NAME: printscript-${ENVIRONMENT:?run through deploy.sh}
+      DB_URL: jdbc:postgresql://printscript-db:5432/printscript
+      DB_USER: printscript
+    configs:
+      - source: secrets_env
+        target: /usr/local/bin/secrets-env
+    secrets:
+      - source: printscript_db_password
+        target: DB_PASSWORD
+      - source: newrelic_license_key
+        target: NEW_RELIC_LICENSE_KEY
+    healthcheck: *spring-healthcheck
+    deploy: *app-deploy
+
+  # Still the service template. The Auth0 Management API variables (user search) come with the
+  # sharing feature.
+  permissions:
+    image: ghcr.io/los-implementadores/snippet-searcher-permissions-service:${IMAGE_TAG:?run through deploy.sh}
+    entrypoint: ["/bin/sh", "/usr/local/bin/secrets-env"]
+    command: ["java", "-javaagent:/app/newrelic/newrelic.jar", "-jar", "/app/app.jar"]
+    environment:
+      <<: *spring-env
+      NEW_RELIC_APP_NAME: permissions-${ENVIRONMENT:?run through deploy.sh}
+      DB_URL: jdbc:postgresql://permissions-db:5432/permissions
+      DB_USER: permissions
+    configs:
+      - source: secrets_env
+        target: /usr/local/bin/secrets-env
+    secrets:
+      - source: permissions_db_password
+        target: DB_PASSWORD
+      - source: newrelic_license_key
+        target: NEW_RELIC_LICENSE_KEY
+    healthcheck: *spring-healthcheck
+    deploy: *app-deploy
+
+  # The course's: keeps each snippet's code in Azurite. Not routed by nginx (it has no
+  # authentication): only the services reach it, over the internal network.
+  asset-service:
+    image: ghcr.io/austral-ingsis/snippet-asset-service:main.18
+    entrypoint: ["/bin/sh", "/usr/local/bin/secrets-env"]
+    command: ["java", "-jar", "-Dspring.profiles.active=production", "-javaagent:/app/newrelic.jar", "/app/asset-service.jar"]
+    environment:
+      <<: *java-env
+      NEW_RELIC_APP_NAME: asset-service-${ENVIRONMENT:?run through deploy.sh}
+      AZURE_HOST: http://azurite
+      # By default the Azure SDK logs every request body, that is, every snippet's code.
+      AZURE_HTTP_LOG_LEVEL: NONE
+    configs:
+      - source: secrets_env
+        target: /usr/local/bin/secrets-env
+    secrets:
+      - source: newrelic_license_key
+        target: NEW_RELIC_LICENSE_KEY
+    healthcheck:
+      <<: *spring-healthcheck
+      # Its actuator listens on its own port
+      test: ["CMD", "curl", "-fsS", "http://localhost:9090/actuator/health"]
+    deploy: *app-deploy
+
+  # --- Data -------------------------------------------------------------------------------------
+
+  snippets-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: snippets
+      POSTGRES_USER: snippets
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - source: snippets_db_password
+        target: db_password
+    volumes:
+      - snippets-db:/var/lib/postgresql/data
+    healthcheck:
+      <<: *postgres-healthcheck
+      test: ["CMD", "pg_isready", "-U", "snippets"]
+    deploy: *data-deploy
+
+  printscript-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: printscript
+      POSTGRES_USER: printscript
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - source: printscript_db_password
+        target: db_password
+    volumes:
+      - printscript-db:/var/lib/postgresql/data
+    healthcheck:
+      <<: *postgres-healthcheck
+      test: ["CMD", "pg_isready", "-U", "printscript"]
+    deploy: *data-deploy
+
+  permissions-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: permissions
+      POSTGRES_USER: permissions
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - source: permissions_db_password
+        target: db_password
+    volumes:
+      - permissions-db:/var/lib/postgresql/data
+    healthcheck:
+      <<: *postgres-healthcheck
+      test: ["CMD", "pg_isready", "-U", "permissions"]
+    deploy: *data-deploy
+
+  # The event bus (Redis Streams). Append-only file: streams and pending messages survive a restart.
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy: *data-deploy
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
+    volumes:
+      - azurite:/data
+    deploy: *data-deploy
+
+volumes:
+  letsencrypt:
+  certbot-www:
+  snippets-db:
+  printscript-db:
+  permissions-db:
+  redis:
+  azurite:
+
+# Swarm configs can't change: deploy.sh names each version of the files with their hash.
+configs:
+  nginx_entrypoint:
+    name: nginx-entrypoint-${CONFIG_VERSION:?run through deploy.sh}
+    file: ./nginx/entrypoint.sh
+  nginx_http:
+    name: nginx-http-${CONFIG_VERSION:?run through deploy.sh}
+    file: ./nginx/http.conf.template
+  nginx_https:
+    name: nginx-https-${CONFIG_VERSION:?run through deploy.sh}
+    file: ./nginx/https.conf.template
+  certbot_entrypoint:
+    name: certbot-entrypoint-${CONFIG_VERSION:?run through deploy.sh}
+    file: ./certbot/entrypoint.sh
+  secrets_env:
+    name: secrets-env-${CONFIG_VERSION:?run through deploy.sh}
+    file: ./secrets-env.sh
+
+# Created by hand on the manager, once per environment (see README). Never in this repo.
+secrets:
+  snippets_db_password:
+    external: true
+  printscript_db_password:
+    external: true
+  permissions_db_password:
+    external: true
+  newrelic_license_key:
+    external: true
