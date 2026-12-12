@@ -31,6 +31,25 @@ server {
     set $permissions http://permissions:8080;
     set $ui          http://ui:80;
 
+    # snippets: the interactive run of a snippet (US 10) is a WebSocket, without /api. Before the
+    # location below, which would match it too. The run can wait minutes for the user's input, so
+    # the timeouts are long; the token travels inside the socket, never in the URL or the log.
+    # proxy_set_header here replaces the ones of the server, so they are repeated.
+    location ~ ^/api/snippets/[^/]+/run$ {
+        rewrite ^/api(/.*)$ $1 break;
+        proxy_pass $snippets;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        "upgrade";
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Correlation-Id  $correlation_id;
+        proxy_read_timeout 10m;
+        proxy_send_timeout 10m;
+    }
+
     # snippets: /api/snippets/** and /api/languages, without /api. If /api/languages/<language>/**
     # is adopted for language services (infra README, "Reverse proxy"), this has to stop matching it.
     location ~ ^/api/(snippets|languages)(/|$) {

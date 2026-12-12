@@ -40,6 +40,7 @@ Para lo que el usuario está esperando en ese mismo request.
 | `POST /format` | la UI (botón de formatear) | Formatear sin guardar |
 | `POST /tests/run` | snippets | US 8 y 9: correr un test (snippets todavía no lo expone) |
 | `GET` y `PUT` en `/rules/lint` y `/rules/format` | la UI | US 11 y 14: ver y cambiar las reglas propias |
+| `WS /run` | snippets, como puente del navegador | US 10: ejecución interactiva |
 
 ### Violaciones
 
@@ -97,6 +98,32 @@ POST /tests/run
 - **Un test que falla responde `200`** con `"result": "fail"`. Falla si los outputs no coinciden, si faltan inputs, si hay un error de compilación o de ejecución, o si se pasa un límite. En esos casos, `error` empieza con la clave de la regla (`runtime-error: ...`).
 - **Límites obligatorios:** tiempo máximo y cantidad máxima de líneas impresas por corrida, configurables (printscript: `EXECUTION_TIMEOUT` = 5 s y `EXECUTION_MAX_OUTPUTS` = 1000).
 - **Aislamiento:** el snippet solo ve el `env` del request, nunca las variables del proceso. Si el lenguaje puede tocar archivos, red o procesos, se bloquean.
+
+### `WS /run`
+
+La ejecución interactiva (US 10): el snippet corre mientras el usuario escribe los inputs a medida
+que los pide. Es un WebSocket; el handshake lleva `Authorization: Bearer <jwt>` como cualquier
+request. El navegador no se conecta acá: abre `WS /snippets/{id}/run` en snippets (con el token en
+el primer mensaje, porque el navegador no puede mandar headers en el handshake), y snippets chequea
+el acceso, carga el código, abre este socket reenviando el token y hace de puente.
+
+```
+snippets -> {"type": "start", "content": "...", "version": "1.1", "env": {}}   primero y una sola vez
+servicio -> {"type": "output", "line": "N?"}
+servicio -> {"type": "input-requested", "prompt": "N?"}
+snippets -> {"type": "input", "value": "4"}
+servicio -> {"type": "output", "line": "8"}
+servicio -> {"type": "finished", "result": "success"}   o "error" con {rule, message, line, column}
+```
+
+- Una conexión es una corrida. Después de `finished` el servicio cierra con `1000`.
+- El prompt de `readInput` llega como `output`, como en `/tests/run`, y también en `input-requested`.
+- **Límites:** los de `/tests/run`, salvo que el tiempo máximo no cuenta lo que se espera al usuario,
+  que tiene un máximo por input (printscript: `EXECUTION_INPUT_TIMEOUT` = 2 min, regla
+  `input-timeout`).
+- **Si se cierra el socket, la corrida se corta:** un usuario que cierra la pestaña no deja un
+  snippet esperando.
+- Un mensaje fuera de protocolo cierra con `1007` y el motivo.
 
 ### Reglas: `GET` y `PUT` en `/rules/lint` y `/rules/format`
 
