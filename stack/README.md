@@ -62,6 +62,13 @@ openssl rand -base64 24 | tr -d '\n' | docker secret create permissions_db_passw
 read -rs NR_KEY && printf '%s' "$NR_KEY" | docker secret create newrelic_license_key - && unset NR_KEY
 ```
 
+El Client Secret de la aplicación Machine to Machine de permissions (Auth0 Management API,
+permiso `read:users`) también se carga sin dejarlo en el historial:
+
+```bash
+read -rs AUTH0_SECRET && printf '%s' "$AUTH0_SECRET" | docker secret create auth0_management_client_secret - && unset AUTH0_SECRET
+```
+
 Postgres toma la contraseña del archivo del secret (`POSTGRES_PASSWORD_FILE`). Los servicios Java la
 reciben como variable: [`secrets-env.sh`](secrets-env.sh) exporta cada secret montado en
 `/run/secrets` con el nombre de su `target` (`DB_PASSWORD`, `NEW_RELIC_LICENSE_KEY`) y después
@@ -79,7 +86,9 @@ cp env/example.env env/dev.env
 ```
 
 `DOMAIN`, `CERTBOT_EMAIL` (avisos de Let's Encrypt), `AUTH_ISSUER_URI` y `AUTH_AUDIENCE` (el tenant y
-la API de Auth0). `env/*.env` está ignorado por git; en la CI, las mismas variables salen del
+la API de Auth0), `AUTH0_MANAGEMENT_URL` (el tenant con `https://` y sin `/` final) y
+`AUTH0_MANAGEMENT_CLIENT_ID` (la aplicación M2M de permissions). El Client Secret va solo en Swarm.
+`env/*.env` está ignorado por git; en la CI, las mismas variables salen del
 environment de GitHub.
 
 ### 5. Deploy
