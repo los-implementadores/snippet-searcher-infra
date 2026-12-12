@@ -1,8 +1,8 @@
 # Snippet Searcher — infra
 
-Infraestructura de Snippet Searcher (Ingeniería de Sistemas, Universidad Austral, 2026). Por ahora
-documenta la arquitectura. Más adelante acá van el stack de Docker Swarm, la config de nginx y el
-deploy a las VMs.
+Infraestructura de Snippet Searcher (Ingeniería de Sistemas, Universidad Austral, 2026). Documenta
+la arquitectura, y en [`terraform/`](terraform/README.md) crea las VMs de Azure de cada ambiente. Más
+adelante acá van el stack de Docker Swarm, la config de nginx y el deploy.
 
 ## Repos
 
