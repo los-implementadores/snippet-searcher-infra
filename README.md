@@ -7,9 +7,11 @@ Universidad Austral, 2026). Acá están:
 - las decisiones que abarcan a toda la plataforma, en [`docs/adr/`](docs/adr/);
 - el [contrato de un servicio de lenguaje](docs/contrato-servicio-de-lenguaje.md), lo que tiene que
   cumplir printscript-service y cualquier lenguaje que se sume;
-- en [`terraform/`](terraform/README.md), las VMs de Azure de cada ambiente.
+- en [`terraform/`](terraform/README.md), las VMs de Azure de cada ambiente;
+- en [`stack/`](stack/README.md), el stack de Docker Swarm que corre en cada una: nginx con HTTPS,
+  los servicios, las bases y Redis.
 
-Más adelante van acá el stack de Docker Swarm, la config de nginx y el deploy.
+Falta el deploy desde la CI.
 
 ## Repos
 
@@ -195,19 +197,21 @@ Un tipo que un servicio no maneja se confirma y se ignora.
 
 ## Reverse proxy
 
-nginx es la única entrada desde internet. Saca el prefijo `/api` antes de pasar el request, así que
-cada servicio expone sus rutas sin él. La config todavía no está en este repo: estas son las rutas
-acordadas.
+nginx es la única entrada desde internet (config en [`stack/nginx/`](stack/nginx/)). Saca el prefijo
+antes de pasar el request:
 
-| Ruta | Va a |
-|---|---|
-| `/` | UI |
-| `/api/snippets/**`, `/api/languages` | snippets |
-| `/api/permissions/**` | permissions |
-| `/api/rules/**` | printscript |
+| Ruta | Va a | El servicio recibe |
+|---|---|---|
+| `/` (todo lo que no es `/api`) | UI | igual |
+| `/api/snippets/**`, `/api/languages` | snippets | sin `/api`: `/snippets/**`, `/languages` |
+| `/api/rules/**`, `/api/format` | printscript | sin `/api`: `/rules/**`, `/format` |
+| `/api/permissions/**` | permissions | sin `/api/permissions`: `/users`, `/shares` |
+| cualquier otro `/api/**` | nginx | `404` en `application/problem+json` |
 
-El asset-service no se expone: solo lo usan snippets y printscript, adentro del Swarm. Con un
-segundo lenguaje, `/api/rules/**` pasa a `/api/languages/<lenguaje>/**` (ver
+`/validate` y `/tests/run` de printscript no tienen ruta: los llama snippets adentro del Swarm (ver
+el [contrato](docs/contrato-servicio-de-lenguaje.md)). Tampoco el asset-service ni los `/actuator`,
+que no tienen autenticación. Con un segundo lenguaje, `/api/rules/**` y `/api/format` pasan a
+`/api/languages/<lenguaje>/**` (ver
 [Cambios propuestos](docs/contrato-servicio-de-lenguaje.md#cambios-propuestos)).
 
 ## Autenticación
@@ -223,10 +227,12 @@ segundo lenguaje, `/api/rules/**` pasa a `/api/languages/<lenguaje>/**` (ver
 Con New Relic, como pide la cátedra.
 
 - Cada imagen trae el agente Java, apagado hasta que se setean `NEW_RELIC_AGENT_ENABLED=true` y
-  `NEW_RELIC_LICENSE_KEY`. El nombre de la app es el del servicio.
+  `NEW_RELIC_LICENSE_KEY`. El stack los prende, con el servicio y el ambiente como nombre de la app
+  (`printscript-dev`, `printscript-prod`), para que dev y prod no se mezclen.
 - El trace es uno solo de punta a punta: viaja en los headers HTTP y, por Redis Streams, en
   `traceHeaders`.
-- Cada request lleva `X-Correlation-Id` (si no viene, se genera) y cada evento su `correlationId`.
+- Cada request lleva `X-Correlation-Id` (si no viene, lo genera nginx, que lo deja en su access log
+  en JSON) y cada evento su `correlationId`.
   Los dos van al MDC de los logs. printscript y el template ya lo hacen; snippets todavía no lee el
   header ([snippets#17](https://github.com/los-implementadores/snippet-searcher-snippets-service/issues/17)).
 - Nunca se loguean tokens, secretos, emails ni el contenido de los snippets.
@@ -234,10 +240,12 @@ Con New Relic, como pide la cátedra.
 ## Deploy
 
 [`terraform/`](terraform/README.md) crea una VM por ambiente (`dev` y `prod`) en Azure, con Docker y
-un Swarm de un nodo. Los secrets (registry, Auth0, New Relic) se cargan a mano: no pasan por
-Terraform.
+un Swarm de un nodo. [`stack/`](stack/README.md) corre en cada una toda la plataforma con
+`./deploy.sh <env>`: nginx con HTTPS de Let's Encrypt, los servicios, una Postgres por servicio,
+Redis y el asset-service. Los secrets (registry, New Relic, contraseñas de las bases) se cargan a
+mano en la VM: no pasan por Terraform ni por el repo.
 
-Falta: el stack de Swarm, nginx con HTTPS, el deploy desde la CI y los backups.
+Falta: el deploy desde la CI y los backups.
 
 ## Estado
 
@@ -249,5 +257,5 @@ Al 12 de diciembre de 2026.
 | printscript | v0.1.0: validar, format, tests, reglas, lint y format asincrónicos, `*-rules-changed`, `parser-released` y trace | Cerrar el claim check ([#32](https://github.com/los-implementadores/snippet-searcher-printscript-service/issues/32)) |
 | permissions | Creado desde el template | Dominio, eventos, compartir y búsqueda de usuarios (en curso) |
 | UI | El fork | Conectarla a nuestras APIs |
-| infra | Las VMs con Terraform | Stack de Swarm, nginx, deploy y backups |
-| New Relic | El agente y el trace en el código | Prenderlo en un ambiente, dashboards y alertas |
+| infra | Las VMs con Terraform y el stack de Swarm, con nginx y HTTPS | Crear las VMs y desplegar en dev, deploy desde la CI y backups |
+| New Relic | El agente y el trace en el código; el stack lo prende | Verlo andar en dev, dashboards y alertas |
