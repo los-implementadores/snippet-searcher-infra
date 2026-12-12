@@ -206,6 +206,7 @@ services:
     environment:
       <<: *java-env
       NEW_RELIC_APP_NAME: asset-service-${ENVIRONMENT:?run through deploy.sh}
+      NEW_RELIC_LOG_FILE_NAME: STDOUT
       AZURE_HOST: http://azurite
       # By default the Azure SDK logs every request body, that is, every snippet's code.
       AZURE_HTTP_LOG_LEVEL: NONE
@@ -217,8 +218,17 @@ services:
         target: NEW_RELIC_LICENSE_KEY
     healthcheck:
       <<: *spring-healthcheck
-      # Its actuator listens on its own port
-      test: ["CMD", "curl", "-fsS", "http://localhost:9090/actuator/health"]
+      # The upstream image has bash, but neither curl nor wget. Check the actual HTTP
+      # health endpoint using bash built-ins; $$ survives Compose interpolation.
+      test:
+        - CMD
+        - bash
+        - -ec
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9090;
+          printf 'GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3;
+          IFS= read -r -t 4 reply <&3;
+          [[ "$$reply" == *' 200 '* ]]
     deploy: *app-deploy
 
   # --- Data -------------------------------------------------------------------------------------
