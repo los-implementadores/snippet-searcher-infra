@@ -21,17 +21,9 @@ nombre de servicio.
 
 ## Rutas
 
-nginx saca el prefijo antes de reenviar.
-
-| Path | Va a | Llega como |
-|---|---|---|
-| `/api/snippets/**`, `/api/languages` | snippets | `/snippets/**`, `/languages` |
-| `/api/rules/**`, `/api/format`, `/api/validate`, `/api/tests/**` | printscript | sin `/api` |
-| `/api/permissions/**` | permissions | `/users`, `/shares` (sin `/api/permissions`) |
-| otro `/api/**` | nginx | `404` en `application/problem+json` |
-| todo lo demás | ui | igual |
-
-El asset-service y los `/actuator` de los servicios no tienen ruta: no tienen autenticación.
+Las de la sección [Reverse proxy](../README.md#reverse-proxy) del README de infra; acá están en
+[`nginx/https.conf.template`](nginx/https.conf.template). nginx saca el prefijo antes de reenviar:
+`/api` para snippets y printscript, `/api/permissions` para permissions.
 
 ## Primer deploy
 

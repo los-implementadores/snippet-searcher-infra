@@ -31,14 +31,16 @@ server {
     set $permissions http://permissions:8080;
     set $ui          http://ui:80;
 
-    # snippets: /api/snippets/** and /api/languages, without /api
+    # snippets: /api/snippets/** and /api/languages, without /api. If /api/languages/<language>/**
+    # is adopted for language services (infra README, "Reverse proxy"), this has to stop matching it.
     location ~ ^/api/(snippets|languages)(/|$) {
         rewrite ^/api(/.*)$ $1 break;
         proxy_pass $snippets;
     }
 
-    # printscript: rules, format, validation and test runs, without /api
-    location ~ ^/api/(rules|format|validate|tests)(/|$) {
+    # printscript: what the UI calls, its rules and formatting, without /api. /validate and
+    # /tests/run have no route: snippets calls them inside the Swarm.
+    location ~ ^/api/(rules|format)(/|$) {
         rewrite ^/api(/.*)$ $1 break;
         proxy_pass $printscript;
     }
