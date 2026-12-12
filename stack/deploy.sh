@@ -29,6 +29,8 @@ fi
 : "${CERTBOT_EMAIL:?set CERTBOT_EMAIL (see env/example.env)}"
 : "${AUTH_ISSUER_URI:?set AUTH_ISSUER_URI (see env/example.env)}"
 : "${AUTH_AUDIENCE:?set AUTH_AUDIENCE (see env/example.env)}"
+: "${AUTH0_MANAGEMENT_URL:?set AUTH0_MANAGEMENT_URL (see env/example.env)}"
+: "${AUTH0_MANAGEMENT_CLIENT_ID:?set AUTH0_MANAGEMENT_CLIENT_ID (see env/example.env)}"
 
 export ENVIRONMENT=$env
 export IMAGE_TAG=${IMAGE_TAG:-$env}
@@ -38,7 +40,7 @@ CONFIG_VERSION=$(cat nginx/entrypoint.sh nginx/http.conf.template nginx/https.co
 export CONFIG_VERSION
 
 # The secrets are created by hand on the manager (see README): fail before deploying if one is missing.
-for secret in snippets_db_password printscript_db_password permissions_db_password newrelic_license_key; do
+for secret in snippets_db_password printscript_db_password permissions_db_password newrelic_license_key auth0_management_client_secret; do
   if ! docker secret inspect "$secret" > /dev/null 2>&1; then
     echo "Missing Docker secret: $secret (see README)" >&2
     exit 1

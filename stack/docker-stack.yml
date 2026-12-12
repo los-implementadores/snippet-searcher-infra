@@ -172,8 +172,7 @@ services:
     healthcheck: *spring-healthcheck
     deploy: *app-deploy
 
-  # Still the service template. The Auth0 Management API variables (user search) come with the
-  # sharing feature.
+  # User search uses its own Auth0 Management API client, with read:users.
   permissions:
     image: ghcr.io/los-implementadores/snippet-searcher-permissions-service:${IMAGE_TAG:?run through deploy.sh}
     entrypoint: ["/bin/sh", "/usr/local/bin/secrets-env"]
@@ -183,6 +182,8 @@ services:
       NEW_RELIC_APP_NAME: permissions-${ENVIRONMENT:?run through deploy.sh}
       DB_URL: jdbc:postgresql://permissions-db:5432/permissions
       DB_USER: permissions
+      AUTH0_MANAGEMENT_URL: ${AUTH0_MANAGEMENT_URL:?set AUTH0_MANAGEMENT_URL}
+      AUTH0_MANAGEMENT_CLIENT_ID: ${AUTH0_MANAGEMENT_CLIENT_ID:?set AUTH0_MANAGEMENT_CLIENT_ID}
     configs:
       - source: secrets_env
         target: /usr/local/bin/secrets-env
@@ -191,6 +192,8 @@ services:
         target: DB_PASSWORD
       - source: newrelic_license_key
         target: NEW_RELIC_LICENSE_KEY
+      - source: auth0_management_client_secret
+        target: AUTH0_MANAGEMENT_CLIENT_SECRET
     healthcheck: *spring-healthcheck
     deploy: *app-deploy
 
@@ -323,4 +326,6 @@ secrets:
   permissions_db_password:
     external: true
   newrelic_license_key:
+    external: true
+  auth0_management_client_secret:
     external: true
