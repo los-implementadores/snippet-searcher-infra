@@ -1,0 +1,26 @@
+# Copy to terraform.tfvars (ignored by git) and fill in.
+
+# The content of each team member's .pub file, e.g. `cat ~/.ssh/id_ed25519.pub`.
+admin_ssh_public_keys = [
+  "ssh-ed25519 AAAA... ana",
+  "ssh-ed25519 AAAA... beto",
+]
+
+# Optional. Public key of the CI deploy job (its private key goes only into a GitHub secret).
+# deploy_ssh_public_key = "ssh-ed25519 AAAA... github-actions-deploy"
+
+# location = "eastus2"
+
+# To start with dev only, leave prod out. dns_label gives <label>.<region>.cloudapp.azure.com,
+# unique per region: a free alternative to DuckDNS for the certificate.
+environments = {
+  dev = {
+    address_space      = "10.10.0.0/16"
+    dns_label          = "los-implementadores-dev"
+    auto_shutdown_time = "0200"
+  }
+  prod = {
+    address_space = "10.20.0.0/16"
+    dns_label     = "los-implementadores-prod"
+  }
+}

@@ -1,40 +1,48 @@
 # Snippet Searcher — infra
 
-Infraestructura de Snippet Searcher (Ingeniería de Sistemas, Universidad Austral, 2026). Por ahora
-documenta la arquitectura. Más adelante acá van el stack de Docker Swarm, la config de nginx y el
-deploy a las VMs.
+Infraestructura y documentación de plataforma de Snippet Searcher (Ingeniería de Sistemas,
+Universidad Austral, 2026). Acá están:
+
+- la arquitectura y quién reacciona a cada evento (este README);
+- las decisiones que abarcan a toda la plataforma, en [`docs/adr/`](docs/adr/);
+- el [contrato de un servicio de lenguaje](docs/contrato-servicio-de-lenguaje.md), lo que tiene que
+  cumplir printscript-service y cualquier lenguaje que se sume;
+- en [`terraform/`](terraform/README.md), las VMs de Azure de cada ambiente;
+- en [`stack/`](stack/README.md), el stack de Docker Swarm que corre en cada una: nginx con HTTPS,
+  los servicios, las bases y Redis.
+
+Falta el deploy desde la CI.
 
 ## Repos
 
 | Repo | Qué es |
 |---|---|
 | [snippet-searcher-snippets-service](https://github.com/los-implementadores/snippet-searcher-snippets-service) | Snippets, tests y compliance |
-| [snippet-searcher-service-template](https://github.com/los-implementadores/snippet-searcher-service-template) | Template para crear cada servicio (`permissions`, `printscript`, `mediator`) |
+| [snippet-searcher-printscript-service](https://github.com/los-implementadores/snippet-searcher-printscript-service) | Servicio de lenguaje de PrintScript |
+| [snippet-searcher-permissions-service](https://github.com/los-implementadores/snippet-searcher-permissions-service) | Dueños, compartir y búsqueda de usuarios |
+| [snippet-searcher-ui](https://github.com/los-implementadores/snippet-searcher-ui) | La UI: fork de [printscript-ui](https://github.com/austral-ingsis/printscript-ui), de la cátedra |
+| [snippet-searcher-service-template](https://github.com/los-implementadores/snippet-searcher-service-template) | Template para crear cada servicio Spring: Java 21, Spring Boot 4.1, mensajería y ArchUnit, igual que printscript-service |
 | [PrintScript](https://github.com/los-implementadores/PrintScript) | El lenguaje, como librería |
-| [asset-service](https://github.com/austral-ingsis/asset-service) | De la cátedra: se usa su imagen |
-| [printscript-ui](https://github.com/austral-ingsis/printscript-ui) | De la cátedra: la UI es un fork |
+| [asset-service](https://github.com/austral-ingsis/asset-service) | De la cátedra: el bucket. Se usa su imagen, `ghcr.io/austral-ingsis/snippet-asset-service` |
 
 ## Arquitectura
-
-> **Estado: propuesta.** Hoy el snippets-service valida y lintea por HTTP y consulta los permisos por
-> HTTP. Los streams y el mediator todavía no existen.
 
 ```mermaid
 flowchart TB
   user(["Usuario · browser"])
   auth0["Auth0 (externo)<br/>login · JWKS · Management API"]
 
-  subgraph swarm["Docker Swarm · dev y prod · snippet-searcher-infra"]
+  subgraph swarm["Docker Swarm · una VM por ambiente (dev y prod)"]
     proxy["nginx<br/>reverse proxy · HTTPS"]
     ui["UI<br/>React · fork de printscript-ui"]
 
     subgraph permissionsSvc["permissions-service"]
-      permissions["compartir · buscar usuarios"]
+      permissions["dueños · compartir · buscar usuarios"]
       permissionsDb[("Postgres")]
     end
 
     subgraph snippetsSvc["snippets-service"]
-      snippets["snippets · tests · compliance"]
+      snippets["snippets · tests · compliance<br/>copia local de los permisos"]
       blobStorage{{"«interface» Blob Storage<br/>put · get · delete"}}
       languageService{{"«interface» Language Service<br/>validate"}}
       snippetsDb[("Postgres")]
@@ -45,14 +53,13 @@ flowchart TB
       azurite[("Azurite · blob storage")]
     end
 
-    subgraph bus["Redis Streams"]
-      permissionsStreams[/"permissions.in · permissions.out"/]
-      snippetsStreams[/"snippets.in · snippets.out"/]
-      printscriptStreams[/"printscript.in · printscript.out"/]
-      mediator["event mediator · Message Broker<br/>lee todos los .out · escribe en los .in<br/>único que conoce las rutas"]
+    subgraph bus["Redis Streams · un stream por productor"]
+      snippetsOut[/"snippets.out"/]
+      printscriptOut[/"printscript.out"/]
+      permissionsOut[/"permissions.out"/]
     end
 
-    subgraph languages["Language services · uno por lenguaje"]
+    subgraph languages["Servicios de lenguaje · uno por lenguaje"]
       subgraph printscriptSvc["printscript-service"]
         printscript["validar · lint · format · tests<br/>reglas de cada usuario"]
         printscriptDb[("Postgres")]
@@ -65,8 +72,8 @@ flowchart TB
   user -->|"login: Authorization Code + PKCE"| auth0
 
   proxy -->|"/"| ui
-  proxy -->|"/api/users/**"| permissions
-  proxy -->|"/api/snippets/**"| snippets
+  proxy -->|"/api/snippets/** · /api/languages"| snippets
+  proxy -->|"/api/permissions/**"| permissions
   proxy -->|"/api/rules/**"| printscript
 
   permissions -->|"buscar usuarios · token M2M"| auth0
@@ -76,101 +83,180 @@ flowchart TB
   blobStorage -->|"implementada por · HTTP"| asset
   languageService -->|"implementada por · HTTP"| printscript
   languageService -->|"implementada por"| otherLanguage
+  printscript -->|"lee el código · escribe el formateado"| asset
 
   snippets --- snippetsDb
   permissions --- permissionsDb
   printscript --- printscriptDb
   asset --- azurite
 
-  permissions <-.-> permissionsStreams
-  snippets <-.-> snippetsStreams
-  printscript <-.-> printscriptStreams
-  permissionsStreams <-.-> mediator
-  snippetsStreams <-.-> mediator
-  printscriptStreams <-.-> mediator
+  snippets -.->|publica| snippetsOut
+  snippetsOut -.->|"grupo printscript"| printscript
+  snippetsOut -.->|"grupo permissions"| permissions
+  printscript -.->|publica| printscriptOut
+  printscriptOut -.->|"grupo snippets"| snippets
+  permissions -.->|publica| permissionsOut
+  permissionsOut -.->|"grupo snippets"| snippets
 
   classDef port fill:#fff4d6,stroke:#b8860b
   classDef future stroke-dasharray: 5 5,color:#777
-  classDef router fill:#e3f2e1,stroke:#2e7d32
+  classDef stream fill:#e3f2e1,stroke:#2e7d32
   class languageService,blobStorage port
   class otherLanguage future
-  class mediator router
+  class snippetsOut,printscriptOut,permissionsOut stream
 ```
 
-Flechas llenas: HTTP. Punteadas: Redis Streams. Hexágonos amarillos: interfaces que define el
-snippets-service. Verde: el event mediator. Borde punteado: a futuro.
+Flechas llenas: HTTP. Punteadas: Redis Streams; cada servicio publica en su stream y los demás lo
+leen con su propio consumer group. Hexágonos amarillos: interfaces que define el snippets-service.
+Verde: los streams. Borde punteado: a futuro.
 
-No están dibujadas, para no ensuciar: todos los servicios validan el JWT con las claves públicas de
-Auth0 y mandan logs, métricas y traces a New Relic.
+No están dibujados, para no ensuciar: los streams `<servicio>.dead`, que todos los servicios
+validan el JWT con las claves públicas de Auth0 y que todos mandan logs, métricas y traces a New
+Relic.
 
 ### Servicios
 
 | Servicio | Es dueño de |
 |---|---|
-| snippets | Snippets, tests, estado de lint y una copia local de con quién se compartió cada snippet |
-| permissions | Con quién se compartió cada snippet, quién es el dueño y la búsqueda de usuarios para compartir |
+| snippets | Los snippets y sus tests, el resultado de lint y de formato, las claves del bucket y una copia local de con quién se compartió cada snippet |
+| permissions | Quién es el dueño de cada snippet, con quién se compartió y la búsqueda de usuarios para compartir |
 | printscript | Validar, lintear, formatear y correr tests de PrintScript, y las reglas de cada usuario |
-| mediator | Las rutas entre servicios. Nada más: no tiene base de datos |
-| asset-service | El código fuente, en el blob storage |
+| asset-service | El código fuente y los formateados, en el blob storage |
+
+Ningún servicio lee la base de otro.
 
 ### Sync o async
 
-Todo lo que pasa entre servicios es asincrónico, por el mediator. Sincrónico queda solo lo que el
-usuario está esperando en el mismo request, y siempre detrás de una interfaz:
+Sincrónico solo lo que el usuario está esperando en el mismo request. Todo lo demás va por eventos.
 
 | Interacción | Cómo | Por qué |
 |---|---|---|
-| Validar al crear o editar (US #1–4) | HTTP, detrás de **Language Service** | El snippet inválido no se guarda y el usuario tiene que ver regla, línea y columna en esa respuesta |
-| Guardar o leer el código | HTTP, detrás de **Blob Storage** | Es el almacenamiento de snippets, como su base de datos |
-| Lintear al guardar, correr tests (US #16) | Evento | El estado arranca en `PENDING`; si printscript está caído, guardar igual funciona |
-| Re-lint y re-format al cambiar reglas (US #12, #15) | Evento | No hay que esperar y tiene que ser tolerante a fallos |
-| Versión nueva del parser | Evento | Revalidar todo en segundo plano |
-| ¿Quién puede leer un snippet? | Evento | snippets guarda su copia; ningún GET depende de que permissions esté arriba |
+| Validar al crear o editar (US 1–4) | HTTP, detrás de **Language Service** | El snippet inválido no se guarda y el usuario tiene que ver regla, línea y columna en esa respuesta |
+| Guardar o leer el código | HTTP, detrás de **Blob Storage** | Es el almacenamiento de los snippets, como su base de datos |
+| Compartir un snippet | HTTP a permissions | El usuario espera la confirmación |
+| Lintear y formatear al guardar | Evento: `snippet-saved` | El estado arranca en `PENDING`; si printscript está caído, guardar igual funciona |
+| Re-lint y re-format al cambiar reglas (US 12 y 15) | Evento: `lint-rules-changed` y `format-rules-changed` | No hay que esperar y tiene que tolerar fallas |
+| Versión nueva de PrintScript | Evento: `parser-released` | Se relintea y reformatea todo en segundo plano |
+| Registrar al dueño en permissions | Evento: `snippet-saved` y `snippet-deleted` | Crear un snippet no depende de que permissions esté arriba. Si se comparte enseguida, permissions espera unos segundos a que llegue el dueño (*read-your-writes*) |
+| ¿Quién puede leer un snippet? | Evento: `access-granted` | snippets guarda su copia; ningún GET depende de que permissions esté arriba |
+| Correr los tests al modificar (US 16) | Evento. Sin implementar: [snippets#20](https://github.com/los-implementadores/snippet-searcher-snippets-service/issues/20) | El `PUT` no espera los tests |
+| Correr un test o el snippet viendo el output (US 8, 9 y 10) | HTTP y WebSocket, a través de snippets. Sin implementar: [snippets#21](https://github.com/los-implementadores/snippet-searcher-snippets-service/issues/21) y [#22](https://github.com/los-implementadores/snippet-searcher-snippets-service/issues/22) | El usuario está mirando el resultado |
 
-## Event mediator
+## Eventos
 
-Es el patrón **Message Broker** de *Enterprise Integration Patterns* (también llamado hub-and-spoke);
-en arquitecturas por eventos se lo llama **topología mediator**. Le decimos *event mediator* para no
-confundirlo con Redis: Redis es el canal, y el mediator es el servicio que decide las rutas.
+Coreografía por Redis Streams, **sin mediator**. Cada servicio publica en su `<servicio>.out` lo que
+le pasó y lee los `.out` que le interesan con un consumer group con su nombre. Redis reparte: cada
+grupo recibe todos los mensajes del stream, y dentro de un grupo cada mensaje va a una sola réplica.
+La decisión, con los trade-offs y cuándo volver a un mediator, está en el
+[ADR-001](docs/adr/001-eventos-sin-mediator.md), discutido en
+[#1](https://github.com/los-implementadores/snippet-searcher-infra/issues/1).
 
-Cada servicio publica en **su** `<servicio>.out` lo que le pasó, con su propio vocabulario, y consume
-de **su** `<servicio>.in`. No sabe que existen los demás. El mediator lee todos los `.out` y escribe
-en el `.in` que corresponda, traduciendo el mensaje:
+| Stream | Lo publica | Lo leen (consumer group) |
+|---|---|---|
+| `snippets.out` | snippets | `printscript`, `permissions` |
+| `printscript.out` | printscript | `snippets` |
+| `permissions.out` | permissions | `snippets` |
+| `<servicio>.dead` | Cada servicio, con lo que no pudo procesar | Nadie: se revisa a mano |
 
-| Lee de | Evento | Escribe en | Como |
+### Quién reacciona a qué
+
+No hay una tabla central de rutas en ningún servicio: esta es la única vista completa, así que se
+actualiza en el mismo PR que agrega o cambia un evento. Los payloads de los eventos de lenguaje
+están en el [contrato](docs/contrato-servicio-de-lenguaje.md#eventos-asincrónico).
+
+| Evento | Lo publica | Reacciona | Qué hace |
 |---|---|---|---|
-| `snippets.out` | `snippet-saved` | `{lenguaje}.in` | `lint` y `run-tests` |
-| `snippets.out` | `snippet-saved` | `permissions.in` | `owner-registered` |
-| `snippets.out` | `snippet-deleted` | `permissions.in` | `resource-deleted` |
-| `snippets.out` | `snippet-needs-lint` / `-format` | `{lenguaje}.in` | `lint` / `format` |
-| `permissions.out` | `access-granted` | `snippets.in` | `share-added` |
-| `printscript.out` | `lint-finished` / `format-finished` / `tests-finished` | `snippets.in` | Resultados |
-| `printscript.out` | `rules-changed` | `snippets.in` | `relint-owner` / `reformat-owner` |
-| `printscript.out` | `parser-released` | `snippets.in` | `revalidate-language` |
+| `snippet-saved` | snippets | printscript, si el `language` es suyo | Lintea y formatea; responde `lint-finished` y `format-finished` |
+| `snippet-saved` | snippets | permissions | Registra al dueño (`snippetId`, `ownerId`) |
+| `snippet-deleted` `{snippetId, ownerId}` | snippets | permissions | Marca el snippet como borrado |
+| `snippet-needs-lint`, `snippet-needs-format` | snippets | printscript, si el `language` es suyo | Lintea o formatea de nuevo |
+| `lint-finished`, `format-finished` | printscript | snippets | Guarda el resultado si es de la última revisión |
+| `lint-rules-changed`, `format-rules-changed` | printscript | snippets | Pide `snippet-needs-lint` o `-format` para cada snippet de ese usuario en ese lenguaje |
+| `parser-released` | printscript | snippets | Pide lint y formato de todos los snippets del lenguaje |
+| `access-granted` `{snippetId, userId}` | permissions | snippets | Guarda su copia de con quién se compartió |
 
-`{lenguaje}.in` sale del campo `language` del evento: snippets tampoco sabe que existe printscript.
-Sumar un lenguaje, o una reacción nueva (una métrica, una notificación), es agregar una ruta en el
-mediator sin tocar ningún servicio.
+Un tipo que un servicio no maneja se confirma y se ignora.
 
-### Reglas para implementarlo
+### Reglas que cumplen todos
 
-- **Sin estado.** Las rutas van en su configuración. Se pueden levantar varias réplicas: con un
-  consumer group por `.out`, cada mensaje lo procesa una sola.
-- **Ack después de escribir.** Lee, escribe en el `.in` destino y recién ahí hace el ack. Si se cae,
-  los eventos quedan esperando en los `.out` y no se pierde nada.
-- **Consumers idempotentes.** Si el mediator se cae entre escribir y el ack, reenvía el mensaje.
-  Cada evento lleva un id para poder descartar repetidos.
-- **Ack manual también en los servicios.** La librería de la cátedra usa `receiveAutoAck`: si un
-  consumer se cae a mitad de un mensaje, lo pierde. Con ack manual y `XAUTOCLAIM` se retoman los
-  pendientes; después de N intentos van a un stream de errores y se saltean (US #12, #15).
-- **`correlationId` en cada evento**, para seguir un flujo entre servicios en New Relic.
+- **Sobre:** cada entrada tiene `id`, `type`, `correlationId`, `payload` (JSON) y, opcional,
+  `traceHeaders` con los headers de New Relic.
+- **Outbox transaccional.** El evento se guarda en la misma transacción que el cambio que lo causa,
+  y un relay lo copia al stream. Se publica al menos una vez.
+- **Ack manual,** después de procesar. Lo que falla se reintenta y, después de varios intentos, va
+  a `<servicio>.dead`. Un payload inválido va directo.
+- **Idempotencia.** El `id` se guarda en `processed_message` en la misma transacción que el
+  handler: una entrega repetida se saltea.
+- **Revisiones.** Los pedidos de lint y formato llevan una revisión, y el resultado la devuelve.
+  snippets descarta los resultados viejos, así que nadie tiene que ordenar nada.
+- **Claim check.** El código no viaja en los eventos: van `contentKey` y `formattedKey`, las claves
+  del blob, que arma snippets. Mientras dure la transición, también va `content`
+  ([printscript#32](https://github.com/los-implementadores/snippet-searcher-printscript-service/issues/32)).
+- **Payloads:** se pueden agregar campos opcionales. Sacar o renombrar uno se hace en dos pasos,
+  conviviendo con el viejo hasta que todos los consumidores usan el nuevo.
 
-Lo que se paga: todos dependen del mediator, que puede volverse un cuello de botella o un punto
-débil de confiabilidad; consistencia eventual (compartís un snippet y el otro lo ve un momento
-después); y flujos más difíciles de seguir sin el `correlationId`.
+## Reverse proxy
 
-### Fuentes
+nginx es la única entrada desde internet (config en [`stack/nginx/`](stack/nginx/)). Saca el prefijo
+antes de pasar el request:
 
-- [Enterprise Integration Patterns — Message Broker](https://www.enterpriseintegrationpatterns.com/MessageBroker.html)
-- [Enterprise Integration Patterns — Hub and Spoke](https://www.enterpriseintegrationpatterns.com/ramblings/03_hubandspoke.html)
-- [Event-driven architecture style — Azure Architecture Center](https://learn.microsoft.com/en-us/azure/architecture/guide/architecture-styles/event-driven)
+| Ruta | Va a | El servicio recibe |
+|---|---|---|
+| `/` (todo lo que no es `/api`) | UI | igual |
+| `/api/snippets/{id}/run` (WebSocket, US 10) | snippets | sin `/api`, con `Upgrade` y timeouts de 10 min |
+| `/api/snippets/**`, `/api/languages` | snippets | sin `/api`: `/snippets/**`, `/languages` |
+| `/api/rules/**`, `/api/format` | printscript | sin `/api`: `/rules/**`, `/format` |
+| `/api/permissions/**` | permissions | sin `/api/permissions`: `/users`, `/shares` |
+| cualquier otro `/api/**` | nginx | `404` en `application/problem+json` |
+
+`/validate`, `/tests/run` y el WebSocket `/run` de printscript no tienen ruta: los llama snippets adentro del Swarm (ver
+el [contrato](docs/contrato-servicio-de-lenguaje.md)). Tampoco el asset-service ni los `/actuator`,
+que no tienen autenticación. Con un segundo lenguaje, `/api/rules/**` y `/api/format` pasan a
+`/api/languages/<lenguaje>/**` (ver
+[Cambios propuestos](docs/contrato-servicio-de-lenguaje.md#cambios-propuestos)).
+
+## Autenticación
+
+- La UI hace el login con Auth0 (Authorization Code + PKCE) y manda `Authorization: Bearer <jwt>`.
+- Cada servicio valida el JWT por su cuenta (firma, `iss`, `aud` y `exp`), con el mismo audience.
+  El id del usuario es el claim `sub`.
+- permissions busca usuarios en la Management API de Auth0 con su propio token M2M (Client
+  Credentials). El token del usuario nunca se reenvía a Auth0.
+
+## Observabilidad
+
+Con New Relic, como pide la cátedra.
+
+- Cada imagen trae el agente Java, apagado hasta que se setean `NEW_RELIC_AGENT_ENABLED=true` y
+  `NEW_RELIC_LICENSE_KEY`. El stack los prende, con el servicio y el ambiente como nombre de la app
+  (`printscript-dev`, `printscript-prod`), para que dev y prod no se mezclen.
+- El trace es uno solo de punta a punta: viaja en los headers HTTP y, por Redis Streams, en
+  `traceHeaders`.
+- Cada request lleva `X-Correlation-Id` (si no viene, lo genera nginx, que lo deja en su access log
+  en JSON) y cada evento su `correlationId`.
+  Los dos van al MDC de los logs. printscript y el template ya lo hacen; snippets todavía no lee el
+  header ([snippets#17](https://github.com/los-implementadores/snippet-searcher-snippets-service/issues/17)).
+- Nunca se loguean tokens, secretos, emails ni el contenido de los snippets.
+
+## Deploy
+
+[`terraform/`](terraform/README.md) crea una VM por ambiente (`dev` y `prod`) en Azure, con Docker y
+un Swarm de un nodo. [`stack/`](stack/README.md) corre en cada una toda la plataforma con
+`./deploy.sh <env>`: nginx con HTTPS de Let's Encrypt, los servicios, una Postgres por servicio,
+Redis y el asset-service. Los secrets (registry, New Relic, contraseñas de las bases) se cargan a
+mano en la VM: no pasan por Terraform ni por el repo.
+
+Falta: el deploy desde la CI y los backups.
+
+## Estado
+
+Al 12 de diciembre de 2026.
+
+| Parte | Hecho | Falta |
+|---|---|---|
+| snippets | CRUD de snippets y tests, validación, eventos sin mediator, claim check, `parser-released` y trace de New Relic | US 9, 10 y 16, y los arreglos de concurrencia y transacciones ([issues](https://github.com/los-implementadores/snippet-searcher-snippets-service/issues)) |
+| printscript | v0.1.0: validar, format, tests, reglas, lint y format asincrónicos, `*-rules-changed`, `parser-released` y trace | Cerrar el claim check ([#32](https://github.com/los-implementadores/snippet-searcher-printscript-service/issues/32)) |
+| permissions | Creado desde el template | Dominio, eventos, compartir y búsqueda de usuarios (en curso) |
+| UI | El fork | Conectarla a nuestras APIs |
+| infra | Las VMs con Terraform y el stack de Swarm, con nginx y HTTPS | Crear las VMs y desplegar en dev, deploy desde la CI y backups |
+| New Relic | El agente y el trace en el código; el stack lo prende | Verlo andar en dev, dashboards y alertas |

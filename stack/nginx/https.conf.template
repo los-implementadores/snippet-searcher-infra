@@ -1,0 +1,83 @@
+# Port 443, added once the certificate exists. ${DOMAIN} is replaced when the container starts.
+
+# Docker's DNS. Service names are resolved per request, so nginx starts even if a service isn't up
+# yet, and follows a service whose address changes after a redeploy.
+resolver 127.0.0.11 valid=10s ipv6=off;
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${DOMAIN};
+    access_log /var/log/nginx/access.log json;
+
+    ssl_certificate     /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:SSL:10m;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # snippets accepts uploads of up to 2 MB
+    client_max_body_size 2m;
+
+    proxy_set_header Host              $host;
+    proxy_set_header X-Real-IP         $remote_addr;
+    proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Correlation-Id  $correlation_id;
+
+    # In variables, so they are resolved per request (see resolver).
+    set $snippets    http://snippets:8080;
+    set $printscript http://printscript:8080;
+    set $permissions http://permissions:8080;
+    set $ui          http://ui:80;
+
+    # snippets: the interactive run of a snippet (US 10) is a WebSocket, without /api. Before the
+    # location below, which would match it too. The run can wait minutes for the user's input, so
+    # the timeouts are long; the token travels inside the socket, never in the URL or the log.
+    # proxy_set_header here replaces the ones of the server, so they are repeated.
+    location ~ ^/api/snippets/[^/]+/run$ {
+        rewrite ^/api(/.*)$ $1 break;
+        proxy_pass $snippets;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        "upgrade";
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Correlation-Id  $correlation_id;
+        proxy_read_timeout 10m;
+        proxy_send_timeout 10m;
+    }
+
+    # snippets: /api/snippets/** and /api/languages, without /api. If /api/languages/<language>/**
+    # is adopted for language services (infra README, "Reverse proxy"), this has to stop matching it.
+    location ~ ^/api/(snippets|languages)(/|$) {
+        rewrite ^/api(/.*)$ $1 break;
+        proxy_pass $snippets;
+    }
+
+    # printscript: what the UI calls, its rules and formatting, without /api. /validate and
+    # /tests/run have no route: snippets calls them inside the Swarm.
+    location ~ ^/api/(rules|format)(/|$) {
+        rewrite ^/api(/.*)$ $1 break;
+        proxy_pass $printscript;
+    }
+
+    # permissions: /api/permissions/** without /api/permissions (it serves /users and /shares)
+    location /api/permissions/ {
+        rewrite ^/api/permissions(/.*)$ $1 break;
+        proxy_pass $permissions;
+    }
+
+    # Anything else under /api doesn't exist. Same error format as the services (RFC 7807).
+    location /api/ {
+        default_type application/problem+json;
+        return 404 '{"title":"Not Found","status":404}';
+    }
+
+    # The UI: everything that isn't the API. Its own nginx falls back to index.html.
+    location / {
+        proxy_pass $ui;
+    }
+}
