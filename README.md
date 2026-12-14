@@ -11,7 +11,7 @@ Universidad Austral, 2026). Acá están:
 - en [`stack/`](stack/README.md), el stack de Docker Swarm que corre en cada una: nginx con HTTPS,
   los servicios, las bases y Redis.
 
-Falta el deploy desde la CI.
+El [CD de dev](stack/cd/README.md) recoge las imágenes publicadas y actualiza el stack desde GitHub Actions.
 
 ## Repos
 
@@ -246,7 +246,9 @@ un Swarm de un nodo. [`stack/`](stack/README.md) corre en cada una toda la plata
 Redis y el asset-service. Los secrets (registry, New Relic, contraseñas de las bases) se cargan a
 mano en la VM: no pasan por Terraform ni por el repo.
 
-Falta: el deploy desde la CI y los backups.
+El [CD por ambiente](stack/cd/README.md) despliega infra `dev` a dev y `main` a prod y recoge
+los tags `:dev` de los cuatro repos cada cinco minutos. Requiere instalación administrativa
+del wrapper y configuración del environment antes de habilitarlo. Faltan los backups.
 
 ## Estado
 

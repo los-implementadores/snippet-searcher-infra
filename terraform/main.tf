@@ -10,6 +10,7 @@ module "node" {
   swap_size_gb           = each.value.swap_size_gb
   dns_label              = each.value.dns_label
   auto_shutdown_time     = each.value.auto_shutdown_time
+  auto_start_time        = each.value.auto_start_time
   auto_shutdown_timezone = var.auto_shutdown_timezone
   admin_username         = var.admin_username
   admin_ssh_public_keys  = var.admin_ssh_public_keys

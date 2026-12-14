@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Snippet Searcher environment images every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+Unit=snippet-searcher-refresh.service
+
+[Install]
+WantedBy=timers.target

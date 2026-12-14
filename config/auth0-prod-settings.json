@@ -1,0 +1,35 @@
+{
+  "tenantDomain": "dev-ghsq0rwsh5af3mz2.us.auth0.com",
+  "application": {
+    "clientId": "KxOE7Vw08W8vXAvWvZaB8SlpZHgJqL0A",
+    "type": "Single Page Application",
+    "allowedCallbackURLs": [
+      "http://localhost:5173",
+      "https://los-implementadores-dev.duckdns.org",
+      "https://los-implementadores-prod.duckdns.org"
+    ],
+    "allowedLogoutURLs": [
+      "http://localhost:5173",
+      "https://los-implementadores-dev.duckdns.org",
+      "https://los-implementadores-prod.duckdns.org"
+    ],
+    "allowedWebOrigins": [
+      "http://localhost:5173",
+      "https://los-implementadores-dev.duckdns.org",
+      "https://los-implementadores-prod.duckdns.org"
+    ]
+  },
+  "api": {
+    "audience": "https://snippet-searcher/api",
+    "signingAlgorithm": "RS256"
+  },
+  "management": {
+    "clientId": "Gn8VlkIlSqmtbInnayL5dg8yvYmHX30Y",
+    "scopes": [
+      "read:users"
+    ],
+    "secretLocation": "Docker Swarm secret auth0_management_client_secret; excluded from this public JSON",
+    "application": "snippet-searcher-permissions-prod (Machine to Machine, exclusive to prod)"
+  },
+  "verification": "Production callback accepted by Auth0; prompt=none returned login_required to the production URL."
+}
