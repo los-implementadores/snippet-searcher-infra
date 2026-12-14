@@ -150,7 +150,8 @@ Sus logs:
 docker service logs -f snippet-searcher_snippets
 ```
 
-Desplegar una versión de un solo servicio, como hace la CI después de publicar la imagen:
+Desplegar manualmente una versión de un solo servicio (el [CD centralizado](cd/README.md)
+recoge los tags `:dev` y fija sus digests):
 
 ```bash
 docker service update --with-registry-auth --image ghcr.io/los-implementadores/snippet-searcher-printscript-service:dev-<sha> snippet-searcher_printscript
@@ -176,11 +177,9 @@ container, y `docker service ps` muestra la task nueva.
 
 ## Lo que falta
 
-- **Imágenes.** snippets y la UI todavía no publican imagen en GHCR (la CI de snippets no tiene el
-  paso de publish; la de la UI es ui#2). Hasta entonces, esos servicios no levantan.
 - **snippets: una sola réplica** hasta que su outbox deje de duplicar eventos con varias
   (snippets-service#15).
-- **Deploy desde la CI.** Un job en cada repo que haga el `docker service update` de arriba, y otro
-  acá que corra `deploy.sh` cuando cambie el stack.
+- **Activar CD dev.** Instalar el wrapper y provisionar SSH y el environment según
+  [`cd/README.md`](cd/README.md), luego verificar el workflow de punta a punta. No incluye prod.
 - **Backups** de las bases.
 - **Agente de infraestructura de New Relic**, para CPU, memoria y disco del host.

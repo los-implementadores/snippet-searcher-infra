@@ -34,6 +34,11 @@ fi
 
 export ENVIRONMENT=$env
 export IMAGE_TAG=${IMAGE_TAG:-$env}
+# CD supplies immutable digests. Manual deploys retain the environment tag default.
+export UI_IMAGE=${UI_IMAGE:-ghcr.io/los-implementadores/snippet-searcher-ui:$IMAGE_TAG}
+export SNIPPETS_IMAGE=${SNIPPETS_IMAGE:-ghcr.io/los-implementadores/snippet-searcher-snippets-service:$IMAGE_TAG}
+export PRINTSCRIPT_IMAGE=${PRINTSCRIPT_IMAGE:-ghcr.io/los-implementadores/snippet-searcher-printscript-service:$IMAGE_TAG}
+export PERMISSIONS_IMAGE=${PERMISSIONS_IMAGE:-ghcr.io/los-implementadores/snippet-searcher-permissions-service:$IMAGE_TAG}
 # Swarm configs can't change: each version of the files gets a new name.
 CONFIG_VERSION=$(cat nginx/entrypoint.sh nginx/http.conf.template nginx/https.conf.template \
   certbot/entrypoint.sh secrets-env.sh | sha256sum | cut -c1-12)
