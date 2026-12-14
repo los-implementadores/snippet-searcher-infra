@@ -2,13 +2,11 @@ name: Deploy dev
 
 on:
   push:
-    branches: [main]
+    branches: [dev]
     paths: ['stack/**', '.github/workflows/deploy-dev.yml']
   pull_request:
     paths: ['stack/**', '.github/workflows/deploy-dev.yml']
   workflow_dispatch:
-  schedule:
-    - cron: '*/5 * * * *'
 
 permissions:
   contents: read
@@ -32,7 +30,7 @@ jobs:
 
   deploy:
     needs: check
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: dev

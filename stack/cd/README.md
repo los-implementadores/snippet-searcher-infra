@@ -1,14 +1,16 @@
 # Continuous deployment de dev
 
 El workflow [`deploy-dev.yml`](../../.github/workflows/deploy-dev.yml) vive solo en infra.
-Corre con cambios de `stack/**` en `main`, manualmente desde `main`, y cada cinco minutos
-para recoger los tags `:dev` que publican UI, snippets, printscript y permissions.
-Los schedules de GitHub pueden demorarse: cinco minutos es la frecuencia solicitada, no un SLA.
+Corre con cambios de `stack/**` en `dev` y manualmente desde `dev`. Un timer de systemd
+en la VM recoge los tags `:dev` de UI, snippets, printscript y permissions cinco minutos
+después de terminar la ejecución anterior. También corre dos minutos después del arranque.
+Reutiliza el stack de la última ejecución exitosa del workflow: no requiere que `dev` sea
+la rama por defecto de GitHub ni que haya un workflow en `main`.
 No requiere dispatches entre repos, PATs nuevos ni acceso del token de infra a sus packages.
 El runner no recibe credenciales de GHCR: el wrapper usa el login existente de root en la VM.
 
 Solo existe `dev` en este flujo. El wrapper rechaza `prod`; habilitar producción exige otro
-environment, otra VM, un wrapper separado y un cambio revisado. `main` de infra actualiza la
+environment, otra VM, un wrapper separado y un cambio revisado. `dev` de infra actualiza la
 definición del stack dev; las imágenes siguen viniendo de `dev` de cada servicio.
 
 ## Instalación única (administrador, después de revisar el PR)
@@ -22,7 +24,7 @@ sudo bash stack/cd/install.sh /home/azureuser/snippet-searcher-stack/env/dev.env
 Requiere Python 3, Bash, Docker CLI, `flock` de Python/Unix y sudo/visudo. Crea `deploy`
 si falta, instala el wrapper root-owned en `/usr/local/sbin/snippet-searcher-deploy` y su
 regla sudo específica. No agrega acceso al grupo Docker ni sudo genérico. Revisar además
-que el usuario no tenga otras reglas sudo previas. No inicia un deploy ni cambia Swarm.
+que el usuario no tenga otras reglas sudo previas. Instala y habilita el timer de imágenes. Hasta el primer deploy exitoso del workflow, el timer espera sin cambiar Swarm.
 
 La primera instalación copia la configuración existente a `/etc/snippet-searcher/dev.env`,
 root:root 0600. Reinstalar conserva esa copia; las modificaciones posteriores de configuración
@@ -47,7 +49,7 @@ En GitHub, environment **dev** de este repo:
 
 Verificar la huella de la host key por un canal independiente (por ejemplo consola de Azure)
 antes de guardar `DEPLOY_KNOWN_HOSTS`. CI usa `StrictHostKeyChecking=yes` y nunca hace
-`ssh-keyscan` ni acepta claves desconocidas. Limitar el environment dev a la rama `main`.
+`ssh-keyscan` ni acepta claves desconocidas. Limitar el environment dev a la rama `dev`.
 No se necesitan secrets de Auth0, New Relic, bases o GHCR en GitHub para este workflow.
 
 `DEPLOY_PATH` identifica el destino admitido y se valida literalmente. Las transferencias
@@ -72,34 +74,38 @@ desde un directorio persistente escribible por deploy. El staging real está baj
 7. Espera hasta diez minutos por los doce servicios, sus réplicas y healthchecks. Pausas,
    rollbacks o un digest distinto fallan el job. Exige 45 segundos estables después de que
    todos estén sanos. Guarda SHA y digests exitosos en
-   `/var/lib/snippet-searcher-cd/last-success.json`; limpia staging root y upload tras éxito.
+   `/var/lib/snippet-searcher-cd/last-success.json`; limpia staging root y conserva el release para el timer.
 
 Sin cambios de digest o configuración, `docker stack deploy` no fuerza reinicios. Las
 publicaciones independientes pueden recogerse en polls distintos: no es una release atómica
-de cuatro repos. El intervalo nocturno 02:00–08:00 Argentina se omite solo para schedules,
-porque la VM se apaga deliberadamente. Push y manual siempre intentan conexión. El encendido
-automático de Azure se configura fuera de este cambio. GitHub serializa ejecuciones y el
-wrapper agrega un bloqueo local; un deploy manual concurrente por este wrapper falla rápido.
+de cuatro repos. Cuando la VM está apagada el timer tampoco corre; retoma tras arrancar. Push y manual
+intentan conexión y reportan un error si la VM está apagada. El encendido automático de Azure
+se configura fuera de este cambio. GitHub serializa ejecuciones y el wrapper agrega un
+bloqueo local; si coincide con un poll, una ejecución falla rápido y se reintenta en el siguiente
+poll. El timer ejecuta el mismo wrapper root-owned y conserva configuración y secrets.
 
 **Autoridad del despliegue:** quien pueda usar la clave de deploy o modificar el stack en
-`main` tiene autoridad para desplegar servicios y código con Docker root (por ejemplo, un
+`dev` tiene autoridad para desplegar servicios y código con Docker root (por ejemplo, un
 Compose malicioso podría montar el filesystem del host). El wrapper reduce comandos y evita
 leer archivos arbitrarios por enlaces; no convierte una definición Compose maliciosa en
-segura. Proteger `main`, el environment y la clave. No aceptar uploads de PRs no revisados.
+segura. Proteger `dev`, el environment y la clave. No aceptar uploads de PRs no revisados.
 
 ## Comprobación y recuperación
 
 Antes de mergear, provisionar lo anterior y coordinar con quien hace el despliegue inicial.
-El merge habilita el workflow de push y su schedule: no mergear mientras siga ese despliegue.
+El merge habilita el workflow de push: no mergear mientras siga ese despliegue.
 Después, ejecutar **Deploy dev → Run workflow → main** y revisar que no haya reinicios cuando
 no hay cambios. Publicar una nueva imagen `:dev` y comprobar el digest en el siguiente poll.
+Ver el timer con `systemctl list-timers snippet-searcher-refresh.timer` y sus resultados con
+`journalctl -u snippet-searcher-refresh.service`. Para probarlo sin esperar:
+`sudo systemctl start snippet-searcher-refresh.service`.
 
 Si falla, el job no declara éxito ni elimina volúmenes o secrets. Swarm conserva su política
 de rollback para cada servicio; no hay rollback transaccional del stack completo. Desde la
 cuenta administradora, revisar `sudo docker service ps <servicio> --no-trunc`, su healthcheck
 y logs. Un rollback previo queda como error hasta que se despliegue una versión corregida.
 El wrapper no imprime stdout/stderr de comandos Docker para evitar filtrar configuración.
-Los uploads de ejecuciones fallidas quedan en `/home/deploy/release-*` o `upload-*`; limpiarlos
+Los releases exitosos quedan para el timer; conservar siempre el SHA indicado en last-success.json. Los uploads de ejecuciones fallidas quedan en `/home/deploy/release-*` o `upload-*`; limpiarlos
 como administrador cuando ya no haya un workflow activo. Docker conserva imágenes anteriores;
 su limpieza debe seguir la política operativa de la VM.
 

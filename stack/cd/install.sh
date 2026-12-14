@@ -24,4 +24,9 @@ trap 'rm -f "$sudoers"' EXIT
 printf '%s\n' 'deploy ALL=(root) NOPASSWD: /usr/local/sbin/snippet-searcher-deploy /home/deploy/release-* dev' > "$sudoers"
 visudo -cf "$sudoers"
 install -o root -g root -m 440 "$sudoers" /etc/sudoers.d/snippet-searcher-deploy
-echo 'Installed dev wrapper. Configure the SSH authorized key separately; nothing was deployed.'
+install -o root -g root -m 755 refresh.py /usr/local/sbin/snippet-searcher-refresh-dev
+install -o root -g root -m 644 snippet-searcher-refresh.service /etc/systemd/system/
+install -o root -g root -m 644 snippet-searcher-refresh.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now snippet-searcher-refresh.timer
+echo 'Installed dev wrapper and image refresh timer. Configure the SSH authorized key separately.'

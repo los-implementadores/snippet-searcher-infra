@@ -9,13 +9,6 @@ umask 077
 : "${DEPLOY_KNOWN_HOSTS:?set dev secret DEPLOY_KNOWN_HOSTS}"
 [[ $DEPLOY_HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
 [[ $DEPLOY_USER == deploy && $DEPLOY_PATH == /home/deploy/snippet-searcher-stack ]]
-# The VM is intentionally stopped 02:00–08:00 Argentina (UTC-3). Poll again after boot.
-# Push/manual runs always attempt deployment, so operators receive a real failure if offline.
-hour=$(date -u +%H)
-if [[ ${EVENT_NAME:-} == schedule && $hour -ge 5 && $hour -lt 11 ]]; then
-  echo 'Scheduled shutdown window; next poll after 08:00 Argentina.'
-  exit 0
-fi
 cd "$(git rev-parse --show-toplevel)"
 sha=$(git rev-parse HEAD)
 [[ $sha =~ ^[0-9a-f]{40}$ ]]
@@ -48,8 +41,4 @@ rm -rf -- "$2"
 mv -- "$1" "$2"
 sudo -n /usr/local/sbin/snippet-searcher-deploy "$2" dev
 REMOTE
-# Remove only the upload owned by this workflow. Root keeps the successful digest manifest.
-ssh "${ssh_options[@]}" "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$remote" <<'REMOTE'
-set -euo pipefail
-rm -rf -- "$1"
-REMOTE
+# Keep this release: the VM timer reuses the last successful stack with new dev images.

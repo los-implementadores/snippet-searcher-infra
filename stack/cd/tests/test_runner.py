@@ -62,7 +62,7 @@ with open(os.environ["TEST_LOG"], "a") as log:
         result = self.run_script()
         self.assertEqual(result.returncode, 0, result.stderr)
         records = [json.loads(line) for line in self.log.read_text().splitlines()]
-        self.assertEqual([r["command"] for r in records], ["ssh", "scp", "ssh", "ssh"])
+        self.assertEqual([r["command"] for r in records], ["ssh", "scp", "ssh"])
         self.assertEqual(records[1]["files"], sorted(FILES))
         self.assertIn("sudo -n /usr/local/sbin/snippet-searcher-deploy", records[2]["script"])
         self.assertNotIn("fixture-private-key", result.stdout + result.stderr)
@@ -73,13 +73,6 @@ with open(os.environ["TEST_LOG"], "a") as log:
         self.assertNotEqual(self.run_script().returncode, 0)
         self.assertFalse(self.log.exists())
 
-    def test_scheduled_nighttime_does_not_connect(self):
-        date = self.bin / "date"
-        date.write_text("#!/bin/sh\nprintf '06\\n'\n")
-        date.chmod(0o755)
-        self.environment["EVENT_NAME"] = "schedule"
-        self.assertEqual(self.run_script().returncode, 0)
-        self.assertFalse(self.log.exists())
 
 
 if __name__ == "__main__":
