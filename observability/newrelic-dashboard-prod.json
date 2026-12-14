@@ -1,5 +1,5 @@
 {
-  "name": "Snippet Searcher \u00b7 dev",
+  "name": "Snippet Searcher \u00b7 prod",
   "description": "Dashboard for Snippet Searcher prod, account 8844481. Application metrics and forwarded logs from the Java agents. Verify queries against actual telemetry after importing. This dashboard does not create alert policies or install VM/Redis/nginx monitoring.",
   "permissions": "PUBLIC_READ_ONLY",
   "pages": [
