@@ -31,8 +31,12 @@ fi
 : "${AUTH_AUDIENCE:?set AUTH_AUDIENCE (see env/example.env)}"
 : "${AUTH0_MANAGEMENT_URL:?set AUTH0_MANAGEMENT_URL (see env/example.env)}"
 : "${AUTH0_MANAGEMENT_CLIENT_ID:?set AUTH0_MANAGEMENT_CLIENT_ID (see env/example.env)}"
+: "${AUTH0_SPA_CLIENT_ID:?set AUTH0_SPA_CLIENT_ID (see env/example.env)}"
 
 export ENVIRONMENT=$env
+# The UI wants the bare tenant domain: the issuer without https:// and the final /.
+UI_AUTH0_DOMAIN=${AUTH_ISSUER_URI#https://}
+export UI_AUTH0_DOMAIN=${UI_AUTH0_DOMAIN%/}
 export IMAGE_TAG=${IMAGE_TAG:-$env}
 # CD supplies immutable digests. Manual deploys retain the environment tag default.
 export UI_IMAGE=${UI_IMAGE:-ghcr.io/los-implementadores/snippet-searcher-ui:$IMAGE_TAG}
