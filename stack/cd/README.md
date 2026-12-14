@@ -37,8 +37,10 @@ En cada environment de GitHub del repo infra:
 
 Las contraseñas, el secret de Auth0, la license key de New Relic y el login de GHCR quedan en su
 VM. No se transfieren al runner ni se commitean. Las tres bases tienen contraseñas distintas por
-ambiente y volúmenes separados. Auth0 y New Relic comparten cuenta/tenant; sus datos de aplicación
-son identificados por ambiente.
+ambiente y volúmenes separados. El login de GHCR (token clásico con solo `read:packages`) y la
+aplicación M2M de Auth0 de permissions son propios de cada ambiente: rotar o revocar uno no toca
+al otro. Los dos ambientes comparten el tenant de Auth0 (mismos usuarios) y la license key de New
+Relic; las aplicaciones de New Relic se distinguen por nombre (`*-dev`, `*-prod`).
 
 ## Ejecución y verificación
 

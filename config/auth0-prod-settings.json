@@ -24,11 +24,12 @@
     "signingAlgorithm": "RS256"
   },
   "management": {
-    "clientId": "ZnvxwKCoJAiu8IhgXKG1fCGDe5rmbl2S",
+    "clientId": "Gn8VlkIlSqmtbInnayL5dg8yvYmHX30Y",
     "scopes": [
       "read:users"
     ],
-    "secretLocation": "Docker Swarm secret auth0_management_client_secret; excluded from this public JSON"
+    "secretLocation": "Docker Swarm secret auth0_management_client_secret; excluded from this public JSON",
+    "application": "snippet-searcher-permissions-prod (Machine to Machine, exclusive to prod)"
   },
   "verification": "Production callback accepted by Auth0; prompt=none returned login_required to the production URL."
 }
