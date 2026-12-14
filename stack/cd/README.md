@@ -1,7 +1,7 @@
 # Continuous deployment de dev
 
 El workflow [`deploy-dev.yml`](../../.github/workflows/deploy-dev.yml) vive solo en infra.
-Corre con cambios de `stack/**` en `dev` y manualmente desde `dev`. Un timer de systemd
+Corre con cambios de `stack/**` en `dev`. También se puede reejecutar un run existente desde Actions. Un timer de systemd
 en la VM recoge los tags `:dev` de UI, snippets, printscript y permissions cinco minutos
 después de terminar la ejecución anterior. También corre dos minutos después del arranque.
 Reutiliza el stack de la última ejecución exitosa del workflow: no requiere que `dev` sea
@@ -93,8 +93,9 @@ segura. Proteger `dev`, el environment y la clave. No aceptar uploads de PRs no 
 
 Antes de mergear, provisionar lo anterior y coordinar con quien hace el despliegue inicial.
 El merge habilita el workflow de push: no mergear mientras siga ese despliegue.
-Después, ejecutar **Deploy dev → Run workflow → main** y revisar que no haya reinicios cuando
-no hay cambios. Publicar una nueva imagen `:dev` y comprobar el digest en el siguiente poll.
+Después, revisar el run **Deploy dev** disparado por el merge; se puede usar **Re-run jobs**
+para repetirlo. El botón **Run workflow** requiere que el workflow también exista en la rama
+por defecto de GitHub. Sin cambios de imágenes o configuración, no debe haber reinicios. Publicar una nueva imagen `:dev` y comprobar el digest en el siguiente poll.
 Ver el timer con `systemctl list-timers snippet-searcher-refresh.timer` y sus resultados con
 `journalctl -u snippet-searcher-refresh.service`. Para probarlo sin esperar:
 `sudo systemctl start snippet-searcher-refresh.service`.

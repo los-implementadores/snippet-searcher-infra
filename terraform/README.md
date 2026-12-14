@@ -14,7 +14,7 @@ ambiente entero.
 | Network security group | Desde internet entran solo el 22 (SSH), el 80 y el 443. Servicios, bases, Redis y el asset-service quedan adentro del Swarm |
 | IP pública estática | No cambia al apagar la VM, así que el DNS sigue apuntando bien. Con `dns_label`, Azure da además `<label>.<región>.cloudapp.azure.com` |
 | VM Ubuntu 24.04 (`Standard_B2s` por defecto: 2 vCPU y 4 GB) | Con disco SSD de 64 GB y diagnóstico de arranque (consola serie en el portal) |
-| Apagado automático (opcional) | Por defecto, `dev` se apaga a las 2 AM (hora argentina) para no gastar créditos. Se prende desde el portal |
+| Apagado automático (opcional) | Por defecto, `dev` se apaga a las 2 AM (hora argentina) para no gastar créditos. Con `auto_start_time = "0800"`, Logic Apps la enciende todos los días a las 08:00 |
 
 En el primer arranque, cloud-init ([`cloud-init.yaml.tftpl`](modules/swarm-node/cloud-init.yaml.tftpl)):
 
@@ -123,3 +123,9 @@ Después descomentá el bloque `backend "azurerm"` de [`versions.tf`](versions.t
 - **Disco aparte para los datos.** Los volúmenes viven en el disco del sistema.
 - **Agente de infraestructura de New Relic** (CPU, memoria y disco del host, y la alerta de "dejó de
   reportar"). Necesita la license key, así que va en el stack o se instala a mano.
+
+### Encendido diario
+
+`auto_start_time` es opcional por ambiente, en formato HHMM y hora argentina. Dev usa `0800`; prod queda deshabilitado. El apagado de dev sigue a las 02:00. Una Logic App de consumo corre fuera de la VM, con identidad administrada y un rol que solo permite leer y encender esa VM. No necesita claves ni una VM prendida para ejecutar el horario.
+
+El workflow `snippet-searcher-dev-start` y el trigger `daily-start-argentina` aparecen en el mismo resource group de dev. El primer horario es la próxima ocurrencia de las 08:00; para validar sin esperar, ejecutar el trigger desde Azure. El timer de CD de la VM retoma automáticamente dos minutos después de arrancar.
