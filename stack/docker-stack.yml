@@ -115,8 +115,14 @@ services:
         limits:
           memory: 128M
 
+  # The same image in every environment: it writes its Auth0 settings to /config.js when it
+  # starts. The domain and audience are the ones the services validate, so they can't drift apart.
   ui:
     image: ${UI_IMAGE:?run through deploy.sh}
+    environment:
+      AUTH0_DOMAIN: ${UI_AUTH0_DOMAIN:?run through deploy.sh}
+      AUTH0_CLIENT_ID: ${AUTH0_SPA_CLIENT_ID:?set AUTH0_SPA_CLIENT_ID}
+      AUTH0_AUDIENCE: ${AUTH_AUDIENCE:?run through deploy.sh}
     deploy:
       <<: *app-deploy
       resources:
