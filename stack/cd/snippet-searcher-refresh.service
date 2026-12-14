@@ -1,10 +1,10 @@
 [Unit]
-Description=Deploy latest published dev images to Snippet Searcher
+Description=Deploy latest published environment images to Snippet Searcher
 After=docker.service network-online.target
 Wants=network-online.target
 Requires=docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/snippet-searcher-refresh-dev
+ExecStart=/usr/local/sbin/snippet-searcher-refresh
 TimeoutStartSec=30min

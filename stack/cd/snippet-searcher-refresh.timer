@@ -1,5 +1,5 @@
 [Unit]
-Description=Check Snippet Searcher dev images every five minutes
+Description=Check Snippet Searcher environment images every five minutes
 
 [Timer]
 OnBootSec=2min

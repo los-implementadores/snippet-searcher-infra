@@ -73,6 +73,19 @@ with open(os.environ["TEST_LOG"], "a") as log:
         self.assertNotEqual(self.run_script().returncode, 0)
         self.assertFalse(self.log.exists())
 
+    def test_invalid_environment_rejected_before_ssh(self):
+        self.environment["DEPLOY_ENVIRONMENT"] = "other"
+        self.assertNotEqual(self.run_script().returncode, 0)
+        self.assertFalse(self.log.exists())
+
+    def test_prod_runner_keeps_strict_ssh_and_passes_environment(self):
+        self.environment["DEPLOY_ENVIRONMENT"] = "prod"
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        records = [json.loads(line) for line in self.log.read_text().splitlines()]
+        self.assertEqual([r["command"] for r in records], ["ssh", "scp", "ssh"])
+        self.assertIn('"$2" "$3"', records[-1]["script"])
+
 
 
 if __name__ == "__main__":

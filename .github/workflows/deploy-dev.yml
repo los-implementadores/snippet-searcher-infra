@@ -1,8 +1,8 @@
-name: Deploy dev
+name: Deploy stack
 
 on:
   push:
-    branches: [dev]
+    branches: [dev, main]
     paths: ['stack/**', '.github/workflows/deploy-dev.yml']
   pull_request:
     paths: ['stack/**', '.github/workflows/deploy-dev.yml']
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dev-cd-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  group: dev-cd-${{ github.event_name == 'pull_request' && github.ref || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -30,16 +30,17 @@ jobs:
 
   deploy:
     needs: check
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    environment: dev
+    environment: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Deploy versioned stack and latest published dev images
+      - name: Deploy versioned stack and latest published environment images
         env:
+          DEPLOY_ENVIRONMENT: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}

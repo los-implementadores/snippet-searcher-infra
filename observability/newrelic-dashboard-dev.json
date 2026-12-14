@@ -1,0 +1,188 @@
+{
+  "name": "Snippet Searcher \u00b7 dev",
+  "description": "Dashboard for Snippet Searcher dev, account 8844481. Application metrics and forwarded logs from the Java agents. Verify queries against actual telemetry after importing. This dashboard does not create alert policies or install VM/Redis/nginx monitoring.",
+  "permissions": "PUBLIC_READ_ONLY",
+  "pages": [
+    {
+      "name": "Servicios dev",
+      "widgets": [
+        {
+          "title": "Peticiones por minuto",
+          "layout": {
+            "column": 1,
+            "row": 1,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  8844481
+                ],
+                "query": "SELECT rate(count(*), 1 minute) FROM Transaction WHERE appName IN ('snippets-dev', 'printscript-dev', 'permissions-dev', 'asset-service-dev') FACET appName TIMESERIES SINCE 30 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Latencia media y p95 (ms)",
+          "layout": {
+            "column": 7,
+            "row": 1,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  8844481
+                ],
+                "query": "SELECT average(duration * 1000), percentile(duration * 1000, 95) FROM Transaction WHERE appName IN ('snippets-dev', 'printscript-dev', 'permissions-dev', 'asset-service-dev') FACET appName TIMESERIES SINCE 30 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Transacciones con error (%)",
+          "layout": {
+            "column": 1,
+            "row": 4,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  8844481
+                ],
+                "query": "SELECT percentage(count(*), WHERE error IS true) FROM Transaction WHERE appName IN ('snippets-dev', 'printscript-dev', 'permissions-dev', 'asset-service-dev') FACET appName TIMESERIES SINCE 30 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Rutas m\u00e1s lentas (ms)",
+          "layout": {
+            "column": 7,
+            "row": 4,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  8844481
+                ],
+                "query": "SELECT average(duration * 1000), count(*) FROM Transaction WHERE appName IN ('snippets-dev', 'printscript-dev', 'permissions-dev', 'asset-service-dev') FACET appName, name LIMIT 10 SINCE 30 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Errores capturados",
+          "layout": {
+            "column": 1,
+            "row": 7,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  8844481
+                ],
+                "query": "SELECT count(*) FROM TransactionError WHERE appName IN ('snippets-dev', 'printscript-dev', 'permissions-dev', 'asset-service-dev') FACET appName, error.class, error.message LIMIT 20 SINCE 30 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Logs por servicio",
+          "layout": {
+            "column": 7,
+            "row": 7,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.line"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  8844481
+                ],
+                "query": "SELECT rate(count(*), 1 minute) FROM Log WHERE `entity.name` IN ('snippets-dev', 'printscript-dev', 'permissions-dev', 'asset-service-dev') FACET `entity.name` TIMESERIES SINCE 30 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Logs recientes",
+          "layout": {
+            "column": 1,
+            "row": 10,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  8844481
+                ],
+                "query": "SELECT timestamp, `entity.name`, level, message FROM Log WHERE `entity.name` IN ('snippets-dev', 'printscript-dev', 'permissions-dev', 'asset-service-dev') LIMIT 50 SINCE 30 minutes ago"
+              }
+            ]
+          }
+        },
+        {
+          "title": "Actividad por servicio",
+          "layout": {
+            "column": 7,
+            "row": 10,
+            "width": 6,
+            "height": 3
+          },
+          "visualization": {
+            "id": "viz.table"
+          },
+          "rawConfiguration": {
+            "nrqlQueries": [
+              {
+                "accountIds": [
+                  8844481
+                ],
+                "query": "SELECT count(*) FROM Transaction WHERE appName IN ('snippets-dev', 'printscript-dev', 'permissions-dev', 'asset-service-dev') FACET appName SINCE 30 minutes ago"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

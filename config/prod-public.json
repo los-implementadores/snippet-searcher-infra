@@ -1,0 +1,27 @@
+{
+  "environment": "prod",
+  "domain": "los-implementadores-prod.duckdns.org",
+  "url": "https://los-implementadores-prod.duckdns.org",
+  "publicIp": "64.236.213.203",
+  "azure": {
+    "resourceGroup": "snippet-searcher-prod",
+    "region": "northcentralus",
+    "vmSize": "Standard_B2als_v2",
+    "osDiskGiB": 64,
+    "autoShutdown": false
+  },
+  "newRelic": {
+    "accountId": 8844481,
+    "applicationNames": [
+      "snippets-prod",
+      "printscript-prod",
+      "permissions-prod",
+      "asset-service-prod"
+    ]
+  },
+  "images": {
+    "branch": "main",
+    "tag": "prod"
+  },
+  "dataIsolation": "Separate VM, networks, database secrets and persistent volumes from dev; shared Auth0 tenant and New Relic account."
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Root-owned dev deployment entry point. Install with install.sh; never run from uploads."""
+"""Root-owned per-VM deployment entry point. Install with install.sh; never run from uploads."""
 
 import fcntl
 import json
@@ -26,7 +26,7 @@ IMAGES = {
     "permissions": ("PERMISSIONS_IMAGE", "snippet-searcher-permissions-service"),
 }
 STATE = Path("/var/lib/snippet-searcher-cd")
-CONFIG = Path("/etc/snippet-searcher/dev.env")
+CONFIG_DIRECTORY = Path("/etc/snippet-searcher")
 
 
 def require(condition, message):
@@ -101,11 +101,28 @@ def clean_env():
             "DOCKER_CONFIG": "/root/.docker", "LANG": "C.UTF-8"}
 
 
-def resolve_images():
+def configured_environment():
+    # Backwards compatibility for the existing dev installation.
+    try:
+        directory = open_directory(CONFIG_DIRECTORY)
+    except FileNotFoundError:
+        return "dev"
+    try:
+        try:
+            value = read_regular(directory, "environment", 0).decode().strip()
+        except FileNotFoundError:
+            return "dev"
+    finally:
+        os.close(directory)
+    require(value in ("dev", "prod"), "Invalid installed environment")
+    return value
+
+
+def resolve_images(env_name="dev"):
     result = {}
     for service, (variable, package) in IMAGES.items():
         repository = f"ghcr.io/los-implementadores/{package}"
-        tag = f"{repository}:dev"
+        tag = f"{repository}:{env_name}"
         run("/usr/bin/docker", "pull", tag)
         digests = json.loads(run("/usr/bin/docker", "image", "inspect", tag,
                                  "--format", "{{json .RepoDigests}}"))
@@ -183,7 +200,8 @@ def wait_for_stack(expected):
 
 def main():
     require(os.geteuid() == 0, "Must run via sudo")
-    require(len(sys.argv) == 3 and sys.argv[2] == "dev", "Usage: snippet-searcher-deploy release-dir dev")
+    env_name = configured_environment()
+    require(len(sys.argv) == 3 and sys.argv[2] == env_name, "Usage: snippet-searcher-deploy release-dir " + env_name)
     account = pwd.getpwnam("deploy")
     require(os.environ.get("SUDO_USER") in ("deploy", "root"), "Unexpected sudo caller")
     source = Path(sys.argv[1])
@@ -196,22 +214,22 @@ def main():
         with tempfile.TemporaryDirectory(prefix="release-", dir=STATE) as temporary:
             staged = Path(temporary)
             snapshot(source, staged, account.pw_uid)
-            config_dir = open_directory(CONFIG.parent)
+            config_dir = open_directory(CONFIG_DIRECTORY)
             try:
-                config = read_regular(config_dir, CONFIG.name, 0)
+                config = read_regular(config_dir, env_name + ".env", 0)
             finally:
                 os.close(config_dir)
             (staged / "env").mkdir(mode=0o700)
-            (staged / "env/dev.env").write_bytes(config)
+            (staged / f"env/{env_name}.env").write_bytes(config)
             environment = clean_env()
-            environment.update(resolve_images())
+            environment.update(resolve_images(env_name))
             # deploy.sh sources the root-owned environment configuration, never an uploaded env.
-            run("/bin/bash", str(staged / "deploy.sh"), "dev", env=environment)
+            run("/bin/bash", str(staged / "deploy.sh"), env_name, env=environment)
             wait_for_stack(environment)
-            record = {"infra": source.name.removeprefix("release-"),
+            record = {"environment": env_name, "infra": source.name.removeprefix("release-"),
                       "images": {key: environment[key] for key in (v[0] for v in IMAGES.values())}}
             (STATE / "last-success.json").write_text(json.dumps(record, indent=2) + "\n")
-            print("Dev stack converged; release and image digests recorded on the VM.")
+            print(f"{env_name} stack converged; release and image digests recorded on the VM.")
 
 
 if __name__ == "__main__":

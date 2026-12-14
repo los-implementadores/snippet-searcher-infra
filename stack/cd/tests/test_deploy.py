@@ -141,6 +141,22 @@ class DeploymentTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Usage"):
                 deploy.main()
 
+    def test_prod_vm_rejects_dev_before_accessing_account(self):
+        with patch.object(deploy.os, "geteuid", return_value=0), patch.object(deploy, "configured_environment", return_value="prod"), patch.object(deploy.sys, "argv", ["wrapper", "/x", "dev"]), patch.object(deploy.pwd, "getpwnam") as account:
+            with self.assertRaisesRegex(ValueError, "Usage"):
+                deploy.main()
+            account.assert_not_called()
+
+    def test_prod_resolves_only_production_tags(self):
+        responses = []
+        for variable, package in deploy.IMAGES.values():
+            responses.extend(["", '["' + self.expected[variable] + '"]'])
+        with patch.object(deploy, "run", side_effect=responses) as run:
+            self.assertEqual(deploy.resolve_images("prod"), self.expected)
+        pulls = [call.args for call in run.call_args_list if "pull" in call.args]
+        self.assertEqual(len(pulls), 4)
+        self.assertTrue(all(call[-1].endswith(":prod") for call in pulls))
+
     def test_resolve_uses_dev_and_validated_digests(self):
         responses = []
         for variable, package in deploy.IMAGES.values():
