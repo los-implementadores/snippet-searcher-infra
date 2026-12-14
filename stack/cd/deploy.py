@@ -192,7 +192,7 @@ def main():
     STATE.mkdir(mode=0o700, exist_ok=True)
     # Installer owns this directory; deploy cannot replace the lock or staged content.
     with (STATE / "deploy.lock").open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(lock, fcntl.LOCK_EX)
         with tempfile.TemporaryDirectory(prefix="release-", dir=STATE) as temporary:
             staged = Path(temporary)
             snapshot(source, staged, account.pw_uid)

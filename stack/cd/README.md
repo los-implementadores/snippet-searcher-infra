@@ -81,8 +81,7 @@ publicaciones independientes pueden recogerse en polls distintos: no es una rele
 de cuatro repos. Cuando la VM está apagada el timer tampoco corre; retoma tras arrancar. Push y manual
 intentan conexión y reportan un error si la VM está apagada. El encendido automático de Azure
 se configura fuera de este cambio. GitHub serializa ejecuciones y el wrapper agrega un
-bloqueo local; si coincide con un poll, una ejecución falla rápido y se reintenta en el siguiente
-poll. El timer ejecuta el mismo wrapper root-owned y conserva configuración y secrets.
+bloqueo local; si coincide con un poll, la siguiente ejecución espera el bloqueo y luego despliega. El timer ejecuta el mismo wrapper root-owned y conserva configuración y secrets.
 
 **Autoridad del despliegue:** quien pueda usar la clave de deploy o modificar el stack en
 `dev` tiene autoridad para desplegar servicios y código con Docker root (por ejemplo, un
