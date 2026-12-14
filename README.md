@@ -246,7 +246,7 @@ un Swarm de un nodo. [`stack/`](stack/README.md) corre en cada una toda la plata
 Redis y el asset-service. Los secrets (registry, New Relic, contraseñas de las bases) se cargan a
 mano en la VM: no pasan por Terraform ni por el repo.
 
-El [CD centralizado de dev](stack/cd/README.md) despliega cambios del stack desde `main` y recoge
+El [CD centralizado de dev](stack/cd/README.md) despliega cambios del stack desde `dev` y recoge
 los tags `:dev` de los cuatro repos cada cinco minutos. Requiere instalación administrativa
 del wrapper y configuración del environment antes de habilitarlo. Faltan los backups.
 

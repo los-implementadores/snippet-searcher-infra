@@ -1,7 +1,7 @@
 # Continuous deployment de dev
 
 El workflow [`deploy-dev.yml`](../../.github/workflows/deploy-dev.yml) vive solo en infra.
-Corre con cambios de `stack/**` en `dev` y manualmente desde `dev`. Un timer de systemd
+Corre con cambios de `stack/**` en `dev`. También se puede reejecutar un run existente desde Actions. Un timer de systemd
 en la VM recoge los tags `:dev` de UI, snippets, printscript y permissions cinco minutos
 después de terminar la ejecución anterior. También corre dos minutos después del arranque.
 Reutiliza el stack de la última ejecución exitosa del workflow: no requiere que `dev` sea
