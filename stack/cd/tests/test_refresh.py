@@ -33,6 +33,23 @@ class RefreshTest(unittest.TestCase):
                 self.assertEqual(args[2]['SUDO_USER'], 'root')
                 self.assertNotIn('DOCKER_HOST', args[2])
 
+    def test_prod_refresh_preserves_recorded_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / 'state.json'
+            state.write_text('{"environment":"prod","infra":"' + 'a' * 40 + '"}')
+            with patch.object(refresh, 'STATE', state), patch.object(refresh.os, 'execve') as execute:
+                refresh.main()
+                self.assertEqual(execute.call_args.args[1][-1], 'prod')
+
+    def test_invalid_environment_never_executes_wrapper(self):
+        with tempfile.TemporaryDirectory() as directory:
+            state = Path(directory) / 'state.json'
+            state.write_text('{"environment":"other","infra":"' + 'a' * 40 + '"}')
+            with patch.object(refresh, 'STATE', state), patch.object(refresh.os, 'execve') as execute:
+                with self.assertRaises(ValueError):
+                    refresh.main()
+                execute.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

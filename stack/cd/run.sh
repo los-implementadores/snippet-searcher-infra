@@ -2,6 +2,8 @@
 # GitHub runner only. No registry credentials or environment files leave the VM.
 set -euo pipefail
 umask 077
+DEPLOY_ENVIRONMENT=${DEPLOY_ENVIRONMENT:-dev}
+[[ $DEPLOY_ENVIRONMENT == dev || $DEPLOY_ENVIRONMENT == prod ]]
 : "${DEPLOY_HOST:?set dev variable DEPLOY_HOST}"
 : "${DEPLOY_USER:?set dev variable DEPLOY_USER}"
 : "${DEPLOY_PATH:?set dev variable DEPLOY_PATH}"
@@ -35,10 +37,10 @@ set -euo pipefail
 mkdir -m 700 "$1"
 REMOTE
 scp "${ssh_options[@]}" -r "$scratch/$release/." "$DEPLOY_USER@$DEPLOY_HOST:$upload/"
-ssh "${ssh_options[@]}" "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$upload" "$remote" <<'REMOTE'
+ssh "${ssh_options[@]}" "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$upload" "$remote" "$DEPLOY_ENVIRONMENT" <<'REMOTE'
 set -euo pipefail
 rm -rf -- "$2"
 mv -- "$1" "$2"
-sudo -n /usr/local/sbin/snippet-searcher-deploy "$2" dev
+sudo -n /usr/local/sbin/snippet-searcher-deploy "$2" "$3"
 REMOTE
-# Keep this release: the VM timer reuses the last successful stack with new dev images.
+# Keep this release: the VM timer reuses the last successful stack with new environment images.

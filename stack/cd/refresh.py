@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Refresh dev images using the last successfully deployed, versioned stack."""
+"""Refresh environment images using the last successfully deployed, versioned stack."""
 import json
 import os
 from pathlib import Path
@@ -19,9 +19,13 @@ def main():
     if not STATE.exists():
         print('Waiting for the initial infra deployment.')
         return
-    source = release_path(json.loads(STATE.read_text()))
+    record = json.loads(STATE.read_text())
+    source = release_path(record)
+    environment = record.get("environment", "dev")
+    if environment not in ("dev", "prod"):
+        raise ValueError("Invalid recorded environment")
     wrapper = '/usr/local/sbin/snippet-searcher-deploy'
-    os.execve(wrapper, [wrapper, source, 'dev'], {
+    os.execve(wrapper, [wrapper, source, environment], {
         'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'HOME': '/root',
         'LANG': 'C.UTF-8', 'SUDO_USER': 'root',
     })
