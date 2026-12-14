@@ -18,6 +18,7 @@ environments = {
     address_space      = "10.10.0.0/16"
     dns_label          = "los-implementadores-dev"
     auto_shutdown_time = "0200"
+    auto_start_time    = "0800"
   }
   prod = {
     address_space = "10.20.0.0/16"

@@ -65,6 +65,12 @@ variable "auto_shutdown_timezone" {
   type        = string
 }
 
+variable "auto_start_time" {
+  description = "Optional daily start time, HHMM in America/Argentina/Buenos_Aires. Null: disabled."
+  type        = string
+  default     = null
+}
+
 variable "tags" {
   description = "Tags added to every resource."
   type        = map(string)
