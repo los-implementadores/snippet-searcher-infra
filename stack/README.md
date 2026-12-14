@@ -88,6 +88,11 @@ cp env/example.env env/dev.env
 `DOMAIN`, `CERTBOT_EMAIL` (avisos de Let's Encrypt), `AUTH_ISSUER_URI` y `AUTH_AUDIENCE` (el tenant y
 la API de Auth0), `AUTH0_MANAGEMENT_URL` (el tenant con `https://` y sin `/` final) y
 `AUTH0_MANAGEMENT_CLIENT_ID` (la aplicación M2M de permissions). El Client Secret va solo en Swarm.
+`AUTH0_SPA_CLIENT_ID` es la aplicación SPA del ambiente, con la que se loguea la UI.
+
+La UI es la misma imagen en todos los ambientes: al arrancar escribe su `/config.js` con el tenant
+(sacado de `AUTH_ISSUER_URI`), `AUTH0_SPA_CLIENT_ID` y `AUTH_AUDIENCE`, la misma API que validan los
+servicios. Cambiar uno de esos valores es un redeploy, no un build.
 `env/*.env` está ignorado por git; en la CI, las mismas variables salen del
 environment de GitHub.
 
