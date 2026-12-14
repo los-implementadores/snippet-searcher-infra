@@ -1,0 +1,51 @@
+name: Deploy dev
+
+on:
+  push:
+    branches: [main]
+    paths: ['stack/**', '.github/workflows/deploy-dev.yml']
+  pull_request:
+    paths: ['stack/**', '.github/workflows/deploy-dev.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '*/5 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-cd-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test deployment boundary and convergence
+        run: |
+          python3 -m unittest discover -s stack/cd/tests -v
+          bash -n stack/cd/install.sh stack/cd/run.sh stack/deploy.sh
+          shellcheck stack/cd/install.sh stack/cd/run.sh
+
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Deploy versioned stack and latest published dev images
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: bash stack/cd/run.sh

@@ -116,7 +116,7 @@ services:
           memory: 128M
 
   ui:
-    image: ghcr.io/los-implementadores/snippet-searcher-ui:${IMAGE_TAG:?run through deploy.sh}
+    image: ${UI_IMAGE:?run through deploy.sh}
     deploy:
       <<: *app-deploy
       resources:
@@ -126,7 +126,7 @@ services:
   # --- Services ---------------------------------------------------------------------------------
 
   snippets:
-    image: ghcr.io/los-implementadores/snippet-searcher-snippets-service:${IMAGE_TAG:?run through deploy.sh}
+    image: ${SNIPPETS_IMAGE:?run through deploy.sh}
     entrypoint: ["/bin/sh", "/usr/local/bin/secrets-env"]
     command: ["java", "-javaagent:/app/newrelic/newrelic.jar", "-jar", "/app/app.jar"]
     environment:
@@ -153,7 +153,7 @@ services:
       <<: *app-deploy
 
   printscript:
-    image: ghcr.io/los-implementadores/snippet-searcher-printscript-service:${IMAGE_TAG:?run through deploy.sh}
+    image: ${PRINTSCRIPT_IMAGE:?run through deploy.sh}
     entrypoint: ["/bin/sh", "/usr/local/bin/secrets-env"]
     command: ["java", "-javaagent:/app/newrelic/newrelic.jar", "-jar", "/app/app.jar"]
     environment:
@@ -174,7 +174,7 @@ services:
 
   # User search uses its own Auth0 Management API client, with read:users.
   permissions:
-    image: ghcr.io/los-implementadores/snippet-searcher-permissions-service:${IMAGE_TAG:?run through deploy.sh}
+    image: ${PERMISSIONS_IMAGE:?run through deploy.sh}
     entrypoint: ["/bin/sh", "/usr/local/bin/secrets-env"]
     command: ["java", "-javaagent:/app/newrelic/newrelic.jar", "-jar", "/app/app.jar"]
     environment:
