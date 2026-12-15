@@ -236,6 +236,12 @@ Con New Relic, como pide la cátedra.
   en JSON) y cada evento su `correlationId`.
   Los dos van al MDC de los logs. printscript y el template ya lo hacen; snippets todavía no lee el
   header ([snippets#17](https://github.com/los-implementadores/snippet-searcher-snippets-service/issues/17)).
+- El agente reenvía los logs a New Relic con el MDC como atributos (`context.correlationId`,
+  `context.userId`). Del asset-service solo llegan sus 4xx y 5xx: el resto de sus requests, health
+  check incluido, tapaban todo lo demás.
+- Las alertas de prod y los dashboards están en Terraform, en
+  [`observability/`](observability/README.md). Las alertas son servicio caído, errores 5xx, logs de
+  error y requests lentos, todas por mail al equipo.
 - Nunca se loguean tokens, secretos, emails ni el contenido de los snippets.
 
 ## Deploy
