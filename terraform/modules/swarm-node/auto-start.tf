@@ -1,12 +1,10 @@
 # Logic Apps runs this schedule independently of the stopped VM. No stored client credentials.
+#
+# With a time zone, Logic Apps reads start_time as a local time, even with "Z": 08:00 ART written as
+# 11:00Z became 11:00 ART, and the first start slipped a day. Today's midnight is before the first
+# start that's due, read as UTC or as Argentina time, so the first run is the next one on schedule.
 locals {
-  start_today = var.auto_start_time == null ? null : format("%sT%02d:%s:00Z",
-    formatdate("YYYY-MM-DD", timeadd(timestamp(), tonumber(substr(var.auto_start_time, 0, 2)) >= 21 ? "21h" : "-3h")),
-  (tonumber(substr(var.auto_start_time, 0, 2)) + 3) % 24, substr(var.auto_start_time, 2, 2))
-  next_start = var.auto_start_time == null ? null : (
-    timecmp(local.start_today, timeadd(timestamp(), "15m")) > 0
-    ? local.start_today : timeadd(local.start_today, "24h")
-  )
+  start_from = "${formatdate("YYYY-MM-DD", timestamp())}T00:00:00Z"
 }
 
 resource "azurerm_logic_app_workflow" "start" {
@@ -64,7 +62,7 @@ resource "azurerm_logic_app_trigger_recurrence" "start" {
   frequency    = "Day"
   interval     = 1
   time_zone    = "Argentina Standard Time"
-  start_time   = local.next_start
+  start_time   = local.start_from
   schedule {
     at_these_hours   = [tonumber(substr(var.auto_start_time, 0, 2))]
     at_these_minutes = [tonumber(substr(var.auto_start_time, 2, 2))]
