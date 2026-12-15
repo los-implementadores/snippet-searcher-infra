@@ -222,6 +222,9 @@ que no tienen autenticación. Con un segundo lenguaje, `/api/rules/**` y `/api/f
   El id del usuario es el claim `sub`.
 - permissions busca usuarios en la Management API de Auth0 con su propio token M2M (Client
   Credentials). El token del usuario nunca se reenvía a Auth0.
+- Dev y prod comparten el tenant de Auth0, pero prod tiene su API, su aplicación y sus usuarios: un
+  token o un login de dev no sirven en prod. Las piezas de prod están en Terraform, en
+  [`auth0/`](auth0/README.md).
 
 ## Observabilidad
 
