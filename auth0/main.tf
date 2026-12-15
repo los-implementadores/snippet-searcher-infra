@@ -6,8 +6,9 @@
 data "auth0_tenant" "this" {}
 
 # By default Auth0 enables every existing connection on a new application: prod's UI would accept
-# dev's users, and a dev login would open it. With this off, a new application starts with none and
-# gets only the connections enabled for it explicitly. It only affects applications created from now on.
+# dev's users, and a dev login would open it. This flag should stop that, but when prod's UI was
+# created Auth0 still enabled dev's connections on it, and they were turned off by hand. The check
+# at the end catches it if it happens again.
 resource "auth0_tenant" "this" {
   flags {
     enable_client_connections = false
@@ -39,7 +40,6 @@ resource "auth0_client" "ui" {
     alg = "RS256"
   }
 
-  # Created after the flag is off, so no connection is enabled for it on its own.
   depends_on = [auth0_tenant.this]
 }
 

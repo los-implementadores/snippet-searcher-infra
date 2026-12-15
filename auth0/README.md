@@ -14,10 +14,10 @@ Terraform.
 | API `https://snippet-searcher-prod/api` | El `AUTH_AUDIENCE` de prod. Un token de la API de dev (`https://snippet-searcher/api`) no pasa |
 | Aplicación SPA `Snippet Searcher (prod)` | El login de la UI de prod (`AUTH0_SPA_CLIENT_ID`), con callback, logout y web origin en la URL de prod |
 | Conexión `snippet-searcher-prod`, habilitada solo para esa SPA | Los usuarios de prod, con email y contraseña. Un usuario de dev no puede entrar a prod, y Auth0 no reusa la sesión de dev en una aplicación que no tiene su conexión |
-| El flag *Enable Application Connections*, apagado | Sin él, Auth0 habilita todas las conexiones en cada aplicación nueva, la de dev incluida. Afecta solo a las aplicaciones que se creen desde ahora |
+| El flag *Enable Application Connections*, apagado | Debería evitar que Auth0 habilite todas las conexiones en cada aplicación nueva, la de dev incluida. Con la SPA de prod no alcanzó: ver abajo |
 
 Un `check` confirma después de cada `apply` que la conexión de dev (`Username-Password-Authentication`)
-no quedó habilitada para la SPA de prod.
+no quedó habilitada para la SPA de prod. Si falla, es un warning: el `apply` termina igual.
 
 El M2M de permissions de prod ya era propio de prod y no cambia, ni su secret.
 
@@ -49,17 +49,21 @@ terraform apply
 
 ## Después del apply
 
-1. **Prod.** Cambiá en `stack/env/prod.env` (local, ignorado por git) y en
+1. **Las conexiones de dev, fuera de la SPA de prod.** Al crearla, Auth0 le habilitó las conexiones
+   que ya existían, aunque el flag estaba apagado, y el `check` avisó. En *Applications → Snippet
+   Searcher (prod) → Connections*, dejá prendida solo `snippet-searcher-prod`. Con la de dev
+   prendida, la sesión de dev abre prod sin pedir login.
+2. **Prod.** Cambiá en `stack/env/prod.env` (local, ignorado por git) y en
    `/etc/snippet-searcher/prod.env` en la VM de prod las líneas de `terraform output -raw prod_env`:
    `AUTH_AUDIENCE`, `AUTH0_SPA_CLIENT_ID` y `AUTH0_CONNECTIONS`.
-2. **Dev.** Agregá a `stack/env/dev.env` y a `/etc/snippet-searcher/dev.env` en la VM de dev las
+3. **Dev.** Agregá a `stack/env/dev.env` y a `/etc/snippet-searcher/dev.env` en la VM de dev las
    conexiones de los usuarios de dev, para que su búsqueda no liste a los de prod:
 
    ```bash
    AUTH0_CONNECTIONS=Username-Password-Authentication,google-oauth2
    ```
 
-3. **El deploy.** Cada VM relee su `/etc/snippet-searcher/<ambiente>.env` y vuelve a desplegar cada 5
+4. **El deploy.** Cada VM relee su `/etc/snippet-searcher/<ambiente>.env` y vuelve a desplegar cada 5
    minutos. Para no esperar:
 
    ```bash
