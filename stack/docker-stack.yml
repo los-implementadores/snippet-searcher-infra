@@ -10,6 +10,9 @@ x-java-env: &java-env
   # Without a memory limit a JVM takes a quarter of the VM's memory; with one, this share of it.
   JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60
   NEW_RELIC_AGENT_ENABLED: "true"
+  # Each forwarded log carries the MDC as attributes (context.correlationId, context.userId), so
+  # New Relic can filter by them instead of searching the text.
+  NEW_RELIC_APPLICATION_LOGGING_FORWARDING_CONTEXT_DATA_ENABLED: "true"
 
 x-spring-env: &spring-env
   <<: *java-env
@@ -208,7 +211,10 @@ services:
   asset-service:
     image: ghcr.io/austral-ingsis/snippet-asset-service:main.18
     entrypoint: ["/bin/sh", "/usr/local/bin/secrets-env"]
-    command: ["java", "-jar", "-Dspring.profiles.active=production", "-javaagent:/app/newrelic.jar", "/app/asset-service.jar"]
+    # Its RequestLogFilter logs every request at INFO, the healthcheck below included, every 15 s:
+    # only its 4xx and 5xx are kept. Set by class with -D, since a LOGGING_LEVEL_* variable can
+    # only name a package.
+    command: ["java", "-jar", "-Dspring.profiles.active=production", "-Dlogging.level.org.snippet.asset.service.server.RequestLogFilter=WARN", "-javaagent:/app/newrelic.jar", "/app/asset-service.jar"]
     environment:
       <<: *java-env
       NEW_RELIC_APP_NAME: asset-service-${ENVIRONMENT:?run through deploy.sh}
