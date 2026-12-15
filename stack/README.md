@@ -88,6 +88,9 @@ cp env/example.env env/dev.env
 `DOMAIN`, `CERTBOT_EMAIL` (avisos de Let's Encrypt), `AUTH_ISSUER_URI` y `AUTH_AUDIENCE` (el tenant y
 la API de Auth0), `AUTH0_MANAGEMENT_URL` (el tenant con `https://` y sin `/` final) y
 `AUTH0_MANAGEMENT_CLIENT_ID` (la aplicación M2M de permissions). El Client Secret va solo en Swarm.
+`AUTH0_CONNECTIONS` son las conexiones de Auth0 de los usuarios del ambiente, separadas por coma:
+dev y prod comparten el tenant, y la búsqueda de usuarios de permissions lista solo los del ambiente
+(ver [`../auth0`](../auth0/README.md)).
 `AUTH0_SPA_CLIENT_ID` es la aplicación SPA del ambiente, con la que se loguea la UI.
 
 La UI es la misma imagen en todos los ambientes: al arrancar escribe su `/config.js` con el tenant

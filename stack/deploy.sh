@@ -31,6 +31,7 @@ fi
 : "${AUTH_AUDIENCE:?set AUTH_AUDIENCE (see env/example.env)}"
 : "${AUTH0_MANAGEMENT_URL:?set AUTH0_MANAGEMENT_URL (see env/example.env)}"
 : "${AUTH0_MANAGEMENT_CLIENT_ID:?set AUTH0_MANAGEMENT_CLIENT_ID (see env/example.env)}"
+: "${AUTH0_CONNECTIONS:?set AUTH0_CONNECTIONS (see env/example.env)}"
 : "${AUTH0_SPA_CLIENT_ID:?set AUTH0_SPA_CLIENT_ID (see env/example.env)}"
 
 export ENVIRONMENT=$env
