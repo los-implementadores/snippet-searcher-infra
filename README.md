@@ -239,6 +239,9 @@ Con New Relic, como pide la cátedra.
 - El agente reenvía los logs a New Relic con el MDC como atributos (`context.correlationId`,
   `context.userId`). Del asset-service solo llegan sus 4xx y 5xx: el resto de sus requests, health
   check incluido, tapaban todo lo demás.
+- Las alertas de prod y los dashboards están en Terraform, en
+  [`observability/`](observability/README.md). Las alertas son servicio caído, errores 5xx, logs de
+  error y requests lentos, todas por mail al equipo.
 - Nunca se loguean tokens, secretos, emails ni el contenido de los snippets.
 
 ## Deploy

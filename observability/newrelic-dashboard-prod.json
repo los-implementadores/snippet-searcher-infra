@@ -1,6 +1,6 @@
 {
   "name": "Snippet Searcher \u00b7 prod",
-  "description": "Dashboard for Snippet Searcher prod, account 8844481. Application metrics and forwarded logs from the Java agents. Verify queries against actual telemetry after importing. This dashboard does not create alert policies or install VM/Redis/nginx monitoring.",
+  "description": "Dashboard for Snippet Searcher prod, account 8844481. Application metrics and forwarded logs from the Java agents. Verify queries against actual telemetry after importing. Health checks (actuator, which the agent names OperationHandler) are left out of the request widgets. Managed with Terraform, like the alerts (see README); VM, Redis and nginx are not monitored.",
   "permissions": "PUBLIC_READ_ONLY",
   "pages": [
     {
@@ -23,7 +23,7 @@
                 "accountIds": [
                   8844481
                 ],
-                "query": "SELECT rate(count(*), 1 minute) FROM Transaction WHERE appName IN ('snippets-prod', 'printscript-prod', 'permissions-prod', 'asset-service-prod') FACET appName TIMESERIES SINCE 30 minutes ago"
+                "query": "SELECT rate(count(*), 1 minute) FROM Transaction WHERE appName IN ('snippets-prod', 'printscript-prod', 'permissions-prod', 'asset-service-prod') AND name NOT LIKE '%OperationHandler%' FACET appName TIMESERIES SINCE 30 minutes ago"
               }
             ]
           }
@@ -45,7 +45,7 @@
                 "accountIds": [
                   8844481
                 ],
-                "query": "SELECT average(duration * 1000), percentile(duration * 1000, 95) FROM Transaction WHERE appName IN ('snippets-prod', 'printscript-prod', 'permissions-prod', 'asset-service-prod') FACET appName TIMESERIES SINCE 30 minutes ago"
+                "query": "SELECT average(duration * 1000), percentile(duration * 1000, 95) FROM Transaction WHERE appName IN ('snippets-prod', 'printscript-prod', 'permissions-prod', 'asset-service-prod') AND name NOT LIKE '%OperationHandler%' FACET appName TIMESERIES SINCE 30 minutes ago"
               }
             ]
           }
@@ -67,7 +67,7 @@
                 "accountIds": [
                   8844481
                 ],
-                "query": "SELECT percentage(count(*), WHERE error IS true) FROM Transaction WHERE appName IN ('snippets-prod', 'printscript-prod', 'permissions-prod', 'asset-service-prod') FACET appName TIMESERIES SINCE 30 minutes ago"
+                "query": "SELECT percentage(count(*), WHERE error IS true) FROM Transaction WHERE appName IN ('snippets-prod', 'printscript-prod', 'permissions-prod', 'asset-service-prod') AND name NOT LIKE '%OperationHandler%' FACET appName TIMESERIES SINCE 30 minutes ago"
               }
             ]
           }
@@ -89,7 +89,7 @@
                 "accountIds": [
                   8844481
                 ],
-                "query": "SELECT average(duration * 1000), count(*) FROM Transaction WHERE appName IN ('snippets-prod', 'printscript-prod', 'permissions-prod', 'asset-service-prod') FACET appName, name LIMIT 10 SINCE 30 minutes ago"
+                "query": "SELECT average(duration * 1000), count(*) FROM Transaction WHERE appName IN ('snippets-prod', 'printscript-prod', 'permissions-prod', 'asset-service-prod') AND name NOT LIKE '%OperationHandler%' FACET appName, name LIMIT 10 SINCE 30 minutes ago"
               }
             ]
           }
@@ -155,7 +155,7 @@
                 "accountIds": [
                   8844481
                 ],
-                "query": "SELECT timestamp, `entity.name`, level, message FROM Log WHERE `entity.name` IN ('snippets-prod', 'printscript-prod', 'permissions-prod', 'asset-service-prod') LIMIT 50 SINCE 30 minutes ago"
+                "query": "SELECT timestamp, `entity.name`, level, message, `trace.id` FROM Log WHERE `entity.name` IN ('snippets-prod', 'printscript-prod', 'permissions-prod', 'asset-service-prod') LIMIT 50 SINCE 30 minutes ago"
               }
             ]
           }
@@ -177,7 +177,7 @@
                 "accountIds": [
                   8844481
                 ],
-                "query": "SELECT count(*) FROM Transaction WHERE appName IN ('snippets-prod', 'printscript-prod', 'permissions-prod', 'asset-service-prod') FACET appName SINCE 30 minutes ago"
+                "query": "SELECT count(*) FROM Transaction WHERE appName IN ('snippets-prod', 'printscript-prod', 'permissions-prod', 'asset-service-prod') AND name NOT LIKE '%OperationHandler%' FACET appName SINCE 30 minutes ago"
               }
             ]
           }
