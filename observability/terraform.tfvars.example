@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (ignored by git) and fill in.
+
+alert_emails = [
+  "ana@example.com",
+  "beto@example.com",
+]
